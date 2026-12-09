@@ -161,6 +161,36 @@ float CullVisitor::getDistanceFromEyePoint(const osg::Vec3& pos, bool withLODSca
     else return dist;
 }
 
+namespace
+{
+    CullVisitor::value_type computeNearestPointInFrustumCloserThan(CullVisitor::value_type nearestSoFar, const osg::Matrix& matrix, const osg::Polytope::PlaneList& planes, const osg::Drawable& drawable);
+    CullVisitor::value_type computeFurthestPointInFrustumFurtherThan(CullVisitor::value_type furthestSoFar, const osg::Matrix& matrix, const osg::Polytope::PlaneList& planes, const osg::Drawable& drawable);
+
+    // Nothing beyond a near or far clip plane is drawn, so when the projection culls against one, the computed near or
+    // far value can't go past it, and testing more drawables once it has been reached can't change the result.
+    bool getEyeDistanceOfClipPlane(const osg::CullingSet& projectionCullingSet, osg::CullSettings::CullingModeValues clipPlane, CullVisitor::value_type& distance)
+    {
+        osg::CullingSet::Mask mask = projectionCullingSet.getCullingMask();
+        if ((mask & clipPlane) == 0)
+            return false;
+
+        // Polytope::setToUnitFrustum() puts the near plane after the four side planes, and the far plane last.
+        const osg::Polytope::PlaneList& planes = projectionCullingSet.getFrustum().getPlaneList();
+        bool withNear = (mask & osg::CullSettings::NEAR_PLANE_CULLING) != 0;
+        unsigned int index = (clipPlane == osg::CullSettings::NEAR_PLANE_CULLING || !withNear) ? 4 : 5;
+        if (index >= planes.size())
+            return false;
+
+        // CullVisitor distances are -z in eye space, which is only constant over a plane of constant z.
+        const osg::Plane& plane = planes[index];
+        if (plane[2] == 0.0 || osg::absolute(plane[0]) > osg::absolute(plane[2]) * 1e-6 || osg::absolute(plane[1]) > osg::absolute(plane[2]) * 1e-6)
+            return false;
+
+        distance = plane[3] / plane[2];
+        return true;
+    }
+}
+
 void CullVisitor::computeNearPlane()
 {
     //OSG_NOTICE<<"CullVisitor::computeNearPlane() _computed_znear="<<_computed_znear<<", _computed_zfar="<<_computed_zfar<<std::endl;
@@ -169,14 +199,17 @@ void CullVisitor::computeNearPlane()
 #if 0
         osg::Timer_t start_t = osg::Timer::instance()->tick();
 #endif
+        value_type nearClipDistance = -FLT_MAX;
+        getEyeDistanceOfClipPlane(getProjectionCullingStack().back(), NEAR_PLANE_CULLING, nearClipDistance);
+
         // update near from defferred list of drawables
         unsigned int numTests = 0;
         for(DistanceMatrixDrawableMap::iterator itr=_nearPlaneCandidateMap.begin();
-            itr!=_nearPlaneCandidateMap.end() && itr->first<_computed_znear;
+            itr!=_nearPlaneCandidateMap.end() && itr->first<_computed_znear && _computed_znear>nearClipDistance;
             ++itr)
         {
             ++numTests;
-            value_type d_near = computeNearestPointInFrustum(itr->second._matrix, itr->second._planes,*(itr->second._drawable));
+            value_type d_near = computeNearestPointInFrustumCloserThan(_computed_znear, itr->second._matrix, itr->second._planes,*(itr->second._drawable));
             //OSG_NOTICE<<"  testing computeNearestPointInFrustum with, drawable"<<itr->second._drawable<<", "<<itr->first<<", d_near = "<<d_near<<std::endl;
             if (d_near<_computed_znear)
             {
@@ -199,15 +232,18 @@ void CullVisitor::computeNearPlane()
 
         //osg::Timer_t start_t = osg::Timer::instance()->tick();
 
+        value_type farClipDistance = FLT_MAX;
+        getEyeDistanceOfClipPlane(getProjectionCullingStack().back(), FAR_PLANE_CULLING, farClipDistance);
+
         // update near from defferred list of drawables
         unsigned int numTests = 0;
         for(DistanceMatrixDrawableMap::reverse_iterator itr=_farPlaneCandidateMap.rbegin();
-            itr!=_farPlaneCandidateMap.rend() && itr->first>_computed_zfar;
+            itr!=_farPlaneCandidateMap.rend() && itr->first>_computed_zfar && _computed_zfar<farClipDistance;
             ++itr)
         {
             ++numTests;
             // OSG_WARN<<"testing computeFurthestPointInFrustum with d_far = "<<itr->first<<std::endl;
-            value_type d_far = computeFurthestPointInFrustum(itr->second._matrix, itr->second._planes,*(itr->second._drawable));
+            value_type d_far = computeFurthestPointInFrustumFurtherThan(_computed_zfar, itr->second._matrix, itr->second._planes,*(itr->second._drawable));
             if (d_far>_computed_zfar)
             {
                 _computed_zfar = d_far;
@@ -605,6 +641,27 @@ struct GreaterComparator
 };
 typedef ComputeNearFarFunctor<GreaterComparator> ComputeFurthestPointFunctor;
 
+
+namespace
+{
+    // Starting from the best value found so far lets the functor reject a primitive that can't improve on it after
+    // three distance computations, instead of clipping it against the frustum first.
+    CullVisitor::value_type computeNearestPointInFrustumCloserThan(CullVisitor::value_type nearestSoFar, const osg::Matrix& matrix, const osg::Polytope::PlaneList& planes, const osg::Drawable& drawable)
+    {
+        osg::TemplatePrimitiveFunctor<ComputeNearestPointFunctor> cnpf;
+        cnpf.set(nearestSoFar, matrix, &planes);
+        drawable.accept(cnpf);
+        return cnpf._znear;
+    }
+
+    CullVisitor::value_type computeFurthestPointInFrustumFurtherThan(CullVisitor::value_type furthestSoFar, const osg::Matrix& matrix, const osg::Polytope::PlaneList& planes, const osg::Drawable& drawable)
+    {
+        osg::TemplatePrimitiveFunctor<ComputeFurthestPointFunctor> cnpf;
+        cnpf.set(furthestSoFar, matrix, &planes);
+        drawable.accept(cnpf);
+        return cnpf._znear;
+    }
+}
 
 CullVisitor::value_type CullVisitor::computeNearestPointInFrustum(const osg::Matrix& matrix, const osg::Polytope::PlaneList& planes,const osg::Drawable& drawable)
 {
