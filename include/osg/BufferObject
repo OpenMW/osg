@@ -209,6 +209,10 @@ class OSG_EXPORT GLBufferObject : public GraphicsObject
         inline GLuint getGLObjectID() const { return _glObjectID; }
         inline GLsizeiptr getOffset(unsigned int i) const { return _bufferEntries[i].offset; }
 
+        /** Distance in bytes between one element and the next of each array in the buffer, 0 when every array is
+          * tightly packed in a block of its own. Not 0 when the buffer holds its arrays interleaved. */
+        inline GLsizei getStride() const { return _stride; }
+
         inline void bindBuffer();
 
         inline void unbindBuffer()
@@ -269,6 +273,12 @@ class OSG_EXPORT GLBufferObject : public GraphicsObject
     public:
         GLExtensions*          _extensions;
 
+    protected:
+        bool canInterleave() const;
+        void compileInterleavedBuffer();
+        bool resize(unsigned int newTotalSize);
+
+        GLsizei                 _stride = 0;
 };
 
 typedef std::list< ref_ptr<GLBufferObject> > GLBufferObjectList;

@@ -142,7 +142,7 @@ struct VertexArrayDispatch : public VertexArrayState::ArrayDispatch
     {
         VAS_NOTICE<<"    VertexArrayDispatch::enable_and_dispatch("<<new_array->getNumElements()<<", vbo="<<std::hex<<vbo<<std::dec<<")"<<std::endl;
         glEnableClientState(GL_VERTEX_ARRAY);
-        glVertexPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glVertexPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void enable_and_dispatch(osg::State& /*state*/, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean /*normalized*/)
@@ -160,7 +160,7 @@ struct VertexArrayDispatch : public VertexArrayState::ArrayDispatch
     virtual void dispatch(osg::State& /*state*/, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
         VAS_NOTICE<<"    VertexArrayDispatch::dispatch("<<new_array->getNumElements()<<", vbo"<<std::hex<<vbo<<std::dec<<")"<<std::endl;
-        glVertexPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glVertexPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void dispatch(osg::State& /*state*/, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean /*normalized*/)
@@ -204,7 +204,7 @@ struct ColorArrayDispatch : public VertexArrayState::ArrayDispatch
         VAS_NOTICE<<"    ColorArrayDispatch::enable_and_dispatch("<<new_array->getNumElements()<<", vbo="<<std::hex<<std::hex<<vbo<<std::dec<<std::dec<<")"<<std::endl;
 
         glEnableClientState(GL_COLOR_ARRAY);
-        glColorPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glColorPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void dispatch(osg::State& /*state*/, const osg::Array* new_array)
@@ -216,7 +216,7 @@ struct ColorArrayDispatch : public VertexArrayState::ArrayDispatch
     virtual void dispatch(osg::State& /*state*/, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
         VAS_NOTICE<<"    ColorArrayDispatch::dispatch("<<new_array->getNumElements()<<", vbo="<<std::hex<<vbo<<std::dec<<")"<<std::endl;
-        glColorPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glColorPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void dispatch(osg::State& /*state*/, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean /*normalized*/)
@@ -253,7 +253,7 @@ struct NormalArrayDispatch : public VertexArrayState::ArrayDispatch
     {
         VAS_NOTICE<<"    NormalArrayDispatch::enable_and_dispatch("<<new_array->getNumElements()<<", vbo="<<std::hex<<vbo<<std::dec<<")"<<std::endl;
         glEnableClientState(GL_NORMAL_ARRAY);
-        glNormalPointer(new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glNormalPointer(new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void enable_and_dispatch(osg::State& /*state*/, GLint /*size*/, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean /*normalized*/)
@@ -271,7 +271,7 @@ struct NormalArrayDispatch : public VertexArrayState::ArrayDispatch
     virtual void dispatch(osg::State& /*state*/, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
         VAS_NOTICE<<"    NormalArrayDispatch::dispatch("<<new_array->getNumElements()<<", vbo="<<std::hex<<vbo<<std::dec<<")"<<std::endl;
-        glNormalPointer(new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glNormalPointer(new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void dispatch(osg::State& /*state*/, GLint /*size*/, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean /*normalized*/)
@@ -314,7 +314,7 @@ struct SecondaryColorArrayDispatch : public VertexArrayState::ArrayDispatch
     virtual void enable_and_dispatch(osg::State& state, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
         glEnableClientState(GL_SECONDARY_COLOR_ARRAY);
-        state.get<GLExtensions>()->glSecondaryColorPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        state.get<GLExtensions>()->glSecondaryColorPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void dispatch(osg::State& state, const osg::Array* new_array)
@@ -324,7 +324,7 @@ struct SecondaryColorArrayDispatch : public VertexArrayState::ArrayDispatch
 
     virtual void dispatch(osg::State& state, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
-        state.get<GLExtensions>()->glSecondaryColorPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        state.get<GLExtensions>()->glSecondaryColorPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void disable(osg::State& /*state*/)
@@ -361,7 +361,7 @@ struct FogCoordArrayDispatch : public VertexArrayState::ArrayDispatch
     virtual void enable_and_dispatch(osg::State& state, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
         glEnableClientState(GL_FOG_COORDINATE_ARRAY);
-        state.get<GLExtensions>()->glFogCoordPointer(new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        state.get<GLExtensions>()->glFogCoordPointer(new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void dispatch(osg::State& state, const osg::Array* new_array)
@@ -371,7 +371,7 @@ struct FogCoordArrayDispatch : public VertexArrayState::ArrayDispatch
 
     virtual void dispatch(osg::State& state, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
-        state.get<GLExtensions>()->glFogCoordPointer(new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        state.get<GLExtensions>()->glFogCoordPointer(new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void disable(osg::State& /*state*/)
@@ -405,7 +405,7 @@ struct TexCoordArrayDispatch : public VertexArrayState::ArrayDispatch
 
         state.setClientActiveTextureUnit(unit);
         glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        glTexCoordPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glTexCoordPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void enable_and_dispatch(osg::State& state, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean /*normalized*/)
@@ -428,7 +428,7 @@ struct TexCoordArrayDispatch : public VertexArrayState::ArrayDispatch
         VAS_NOTICE<<"    TexCoordArrayDispatch::dispatch("<<new_array->getNumElements()<<", vbo="<<std::hex<<vbo<<std::dec<<") unit="<<unit<<std::endl;
 
         state.setClientActiveTextureUnit(unit);
-        glTexCoordPointer(new_array->getDataSize(), new_array->getDataType(), 0, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        glTexCoordPointer(new_array->getDataSize(), new_array->getDataType(), vbo->getStride(), (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
     }
 
     virtual void dispatch(osg::State& state, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean /*normalized*/)
@@ -463,20 +463,20 @@ struct VertexAttribArrayDispatch : public VertexArrayState::ArrayDispatch
 
     virtual bool isVertexAttribDispatch() const { return true; }
 
-    inline void callVertexAttribPointer(GLExtensions* ext, const osg::Array* new_array, const GLvoid * ptr)
+    inline void callVertexAttribPointer(GLExtensions* ext, const osg::Array* new_array, const GLvoid * ptr, GLsizei stride = 0)
     {
         if (new_array->getPreserveDataType())
         {
             if (new_array->getDataType()==GL_FLOAT)
-                ext->glVertexAttribPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), new_array->getNormalize(), 0, ptr);
+                ext->glVertexAttribPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), new_array->getNormalize(), stride, ptr);
             else if (new_array->getDataType()==GL_DOUBLE)
-                ext->glVertexAttribLPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), 0, ptr);
+                ext->glVertexAttribLPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), stride, ptr);
             else
-                ext->glVertexAttribIPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), 0, ptr);
+                ext->glVertexAttribIPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), stride, ptr);
         }
         else
         {
-            ext->glVertexAttribPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), new_array->getNormalize(), 0, ptr);
+            ext->glVertexAttribPointer(static_cast<GLuint>(unit), new_array->getDataSize(), new_array->getDataType(), new_array->getNormalize(), stride, ptr);
         }
     }
 
@@ -493,7 +493,7 @@ struct VertexAttribArrayDispatch : public VertexArrayState::ArrayDispatch
         GLExtensions* ext = state.get<GLExtensions>();
 
         ext->glEnableVertexAttribArray( unit );
-        callVertexAttribPointer(ext, new_array, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        callVertexAttribPointer(ext, new_array, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())), vbo->getStride());
     }
 
     virtual void enable_and_dispatch(osg::State& state, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean normalized)
@@ -513,7 +513,7 @@ struct VertexAttribArrayDispatch : public VertexArrayState::ArrayDispatch
     virtual void dispatch(osg::State& state, const osg::Array* new_array, const osg::GLBufferObject* vbo)
     {
         GLExtensions* ext = state.get<GLExtensions>();
-        callVertexAttribPointer(ext, new_array, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())));
+        callVertexAttribPointer(ext, new_array, (const GLvoid *)(vbo->getOffset(new_array->getBufferIndex())), vbo->getStride());
     }
 
     virtual void disable(osg::State& state)

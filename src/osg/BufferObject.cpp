@@ -16,6 +16,8 @@
 #include <float.h>
 
 #include <osg/BufferObject>
+#include <string.h>
+#include <vector>
 #include <osg/Notify>
 #include <osg/GLExtensions>
 #include <osg/GLExtensions>
@@ -131,9 +133,131 @@ void GLBufferObject::clear()
     _dirty = true;
 }
 
+namespace
+{
+    bool interleaveVertexBuffers()
+    {
+        static const bool interleave = getenv("OSG_INTERLEAVE_VERTEX_BUFFERS") != 0;
+        static bool reported = false;
+        if (interleave && !reported)
+        {
+            reported = true;
+            OSG_NOTICE << "Interleaving the arrays of static vertex buffer objects" << std::endl;
+        }
+        return interleave;
+    }
+}
+
+bool GLBufferObject::canInterleave() const
+{
+    if (!interleaveVertexBuffers() || _profile._target != GL_ARRAY_BUFFER_ARB || _profile._usage != GL_STATIC_DRAW_ARB)
+        return false;
+    const unsigned int numBufferData = _bufferObject->getNumBufferData();
+    if (numBufferData < 2)
+        return false;
+    unsigned int numElements = 0;
+    for (unsigned int i = 0; i < numBufferData; ++i)
+    {
+        const BufferData* bd = _bufferObject->getBufferData(i);
+        const Array* array = bd ? bd->asArray() : 0;
+        if (!array || array->getNumElements() == 0 || array->getElementSize() % 4 != 0)
+            return false;
+        if (i == 0)
+            numElements = array->getNumElements();
+        else if (array->getNumElements() != numElements)
+            return false;
+    }
+    return true;
+}
+
+bool GLBufferObject::resize(unsigned int newTotalSize)
+{
+    if (newTotalSize > _profile._size)
+    {
+        OSG_INFO<<"newTotalSize="<<newTotalSize<<", _profile._size="<<_profile._size<<std::endl;
+
+        unsigned int sizeDifference = newTotalSize - _profile._size;
+        _profile._size = newTotalSize;
+
+        if (_set)
+        {
+            _set->moveToSet(this, _set->getParent()->getGLBufferObjectSet(_profile));
+            _set->getParent()->getCurrGLBufferObjectPoolSize() += sizeDifference;
+        }
+    }
+
+    if (_allocatedSize != _profile._size)
+    {
+        _allocatedSize = _profile._size;
+        OSG_INFO<<"    Allocating new glBufferData(), _allocatedSize="<<_allocatedSize<<std::endl;
+        _extensions->glBufferData(_profile._target, _profile._size, NULL, _profile._usage);
+        return true;
+    }
+    return false;
+}
+
+void GLBufferObject::compileInterleavedBuffer()
+{
+    const unsigned int numBufferData = _bufferObject->getNumBufferData();
+    bool changed = _stride == 0 || _bufferEntries.size() != numBufferData;
+    _bufferEntries.resize(numBufferData);
+
+    GLsizei stride = 0;
+    for (unsigned int i = 0; i < numBufferData; ++i)
+    {
+        BufferData* bd = _bufferObject->getBufferData(i);
+        BufferEntry& entry = _bufferEntries[i];
+        if (entry.dataSource != bd || entry.dataSize != bd->getTotalDataSize()
+            || entry.modifiedCount != bd->getModifiedCount())
+            changed = true;
+        entry.offset = stride;
+        entry.dataSize = bd->getTotalDataSize();
+        entry.dataSource = bd;
+        stride += bd->asArray()->getElementSize();
+    }
+    _stride = stride;
+
+    const unsigned int numElements = _bufferObject->getBufferData(0)->asArray()->getNumElements();
+    const unsigned int totalSize = static_cast<unsigned int>(stride) * numElements;
+
+    _extensions->glBindBuffer(_profile._target, _glObjectID);
+    _extensions->debugObjectLabel(GL_BUFFER, _glObjectID, _bufferObject->getName());
+
+    if (resize(totalSize))
+        changed = true;
+    if (!changed)
+        return;
+
+    std::vector<unsigned char> interleaved(totalSize);
+    for (BufferEntries::iterator itr = _bufferEntries.begin(); itr != _bufferEntries.end(); ++itr)
+    {
+        const Array* array = itr->dataSource->asArray();
+        const unsigned int elementSize = array->getElementSize();
+        const unsigned char* source = static_cast<const unsigned char*>(array->getDataPointer());
+        unsigned char* destination = &interleaved[itr->offset];
+        for (unsigned int element = 0; element < numElements; ++element)
+            memcpy(destination + element * stride, source + element * elementSize, elementSize);
+        itr->numRead = 0;
+        itr->modifiedCount = array->getModifiedCount();
+    }
+    _extensions->glBufferSubData(_profile._target, 0, (GLsizeiptr)totalSize, &interleaved.front());
+}
+
 void GLBufferObject::compileBuffer()
 {
     _dirty = false;
+
+    if (canInterleave())
+    {
+        compileInterleavedBuffer();
+        return;
+    }
+    if (_stride != 0)
+    {
+        // The arrays no longer fit together, lay them out one after another again
+        _stride = 0;
+        _bufferEntries.clear();
+    }
 
     _bufferEntries.reserve(_bufferObject->getNumBufferData());
 
@@ -206,28 +330,8 @@ void GLBufferObject::compileBuffer()
 
     _extensions->debugObjectLabel(GL_BUFFER, _glObjectID, _bufferObject->getName());
 
-    if (newTotalSize > _profile._size)
-    {
-        OSG_INFO<<"newTotalSize="<<newTotalSize<<", _profile._size="<<_profile._size<<std::endl;
-
-        unsigned int sizeDifference = newTotalSize - _profile._size;
-        _profile._size = newTotalSize;
-
-        if (_set)
-        {
-            _set->moveToSet(this, _set->getParent()->getGLBufferObjectSet(_profile));
-            _set->getParent()->getCurrGLBufferObjectPoolSize() += sizeDifference;
-        }
-
-    }
-
-    if (_allocatedSize != _profile._size)
-    {
-        _allocatedSize = _profile._size;
-        OSG_INFO<<"    Allocating new glBufferData(), _allocatedSize="<<_allocatedSize<<std::endl;
-        _extensions->glBufferData(_profile._target, _profile._size, NULL, _profile._usage);
+    if (resize(newTotalSize))
         compileAll = true;
-    }
 
     for(BufferEntries::iterator itr = _bufferEntries.begin();
         itr != _bufferEntries.end();
