@@ -6,7 +6,7 @@ SET(OPENSCENEGRAPH_MINOR_VERSION 6)
 SET(OPENSCENEGRAPH_PATCH_VERSION 5)
 SET(OPENSCENEGRAPH_SOVERSION 162)
 
-SET(OSGOS_VERSION 1)
+SET(OSGOS_VERSION 2)
 
 # set to 0 when not a release candidate, non zero means that any generated
 # git tags will be treated as release candidates of given number
