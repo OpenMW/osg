@@ -731,7 +731,9 @@ GLExtensions::GLExtensions(unsigned int in_contextID):
     isVBOSupported = validContext && (OSG_GLES2_FEATURES || OSG_GLES3_FEATURES || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID,"GL_ARB_vertex_buffer_object"));
     isPBOSupported = validContext && ((OSG_GLES3_FEATURES && glVersion >= 3.0) || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID,"GL_ARB_pixel_buffer_object"));
     isTBOSupported = validContext && osg::isGLExtensionSupported(contextID,"GL_ARB_texture_buffer_object");
-    isVAOSupported = validContext && ((OSG_GLES3_FEATURES && glVersion >= 3.0) || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID, "GL_ARB_vertex_array_object", "GL_OES_vertex_array_object") || osg::isGLExtensionSupported(contextID, "GL_APPLE_vertex_array_object"));
+    bool isStandardVAOSupported = validContext && ((OSG_GLES3_FEATURES && glVersion >= 3.0) || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID, "GL_ARB_vertex_array_object", "GL_OES_vertex_array_object"));
+    bool isAppleVAOSupported = validContext && osg::isGLExtensionSupported(contextID, "GL_APPLE_vertex_array_object");
+    isVAOSupported = isStandardVAOSupported || isAppleVAOSupported;
     isTransformFeedbackSupported = validContext && osg::isGLExtensionSupported(contextID, "GL_ARB_transform_feedback2");
     isBufferObjectSupported = isVBOSupported || isPBOSupported;
 
@@ -1213,10 +1215,9 @@ GLExtensions::GLExtensions(unsigned int in_contextID):
     osg::setGLExtensionFuncPtr(glGetTransformFeedbacki64_v, "glGetTransformFeedbacki64_v", validContext);
 
     //Vertex Array Object
-    // macOS legacy (2.1) contexts only offer GL_APPLE_vertex_array_object, but OpenGL.framework still exports the
-    // core glGenVertexArrays etc., which fail there with GL_INVALID_OPERATION. So use the APPLE entry points first.
-    if (isVAOSupported && !OSG_GL3_FEATURES && !(OSG_GLES3_FEATURES && glVersion >= 3.0)
-        && !osg::isGLExtensionSupported(contextID, "GL_ARB_vertex_array_object", "GL_OES_vertex_array_object"))
+    // APPLE VAOs are specified slightly differently from ARB/core ones and have their own entry points, so only fall
+    // back to them when the context offers nothing else.
+    if (isAppleVAOSupported && !isStandardVAOSupported)
     {
         osg::setGLExtensionFuncPtr(glGenVertexArrays, "glGenVertexArraysAPPLE", validContext);
         osg::setGLExtensionFuncPtr(glBindVertexArray, "glBindVertexArrayAPPLE", validContext);
