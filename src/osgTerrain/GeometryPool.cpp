@@ -835,6 +835,10 @@ void SharedGeometry::compileGLObjects(osg::RenderInfo& renderInfo) const
         osg::GLExtensions* extensions = state.get<osg::GLExtensions>();
         if (!extensions) return;
 
+        // The element buffer binding is part of the vertex array object, so compiling with another drawable's
+        // vertex array object bound would replace its element buffer.
+        state.unbindVertexArrayObject();
+
         osg::BufferObject* vbo = _vertexArray->getVertexBufferObject();
         osg::GLBufferObject* vbo_glBufferObject = vbo->getOrCreateGLBufferObject(contextID);
         if (vbo_glBufferObject && vbo_glBufferObject->isDirty())

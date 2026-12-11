@@ -832,6 +832,10 @@ void Geometry::compileGLObjects(RenderInfo& renderInfo) const
 
         //osg::ElapsedTime timer;
 
+        // The element buffer binding is part of the vertex array object, so compiling with another drawable's
+        // vertex array object bound would replace its element buffer.
+        state.unbindVertexArrayObject();
+
         // now compile any buffer objects that require it.
         for(BufferObjects::iterator itr = bufferObjects.begin();
             itr != bufferObjects.end();
