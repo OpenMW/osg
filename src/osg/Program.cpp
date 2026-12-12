@@ -128,6 +128,12 @@ Program::Program(const Program& rhs, const osg::CopyOp& copyop):
         addBindFragDataLocation( fragdata->first, fragdata->second );
     }
 
+    const osg::Program::UniformBlockBindingList &ubl = rhs.getUniformBlockBindingList();
+    for( osg::Program::UniformBlockBindingList::const_iterator block = ubl.begin(); block != ubl.end(); ++block )
+    {
+        addBindUniformBlock( block->first, block->second );
+    }
+
     _geometryVerticesOut = rhs._geometryVerticesOut;
     _geometryInputType = rhs._geometryInputType;
     _geometryOutputType = rhs._geometryOutputType;
