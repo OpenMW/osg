@@ -296,29 +296,26 @@ class OSG_EXPORT Program : public osg::StateAttribute
                 void resetAppliedUniforms() const
                 {
                     _lastAppliedUniformList.clear();
+                    for (AppliedUniform& applied : _appliedUniforms)
+                        applied.uniform = nullptr;
                 }
 
 
                 inline void apply(const Uniform& uniform) const
                 {
-                    GLint location = getUniformLocation(uniform.getNameID());
-                    if (location>=0)
+                    const unsigned int uniformNameID = uniform.getNameID();
+                    if (uniformNameID >= _uniformSlotByNameID.size()) return;
+
+                    const int slot = _uniformSlotByNameID[uniformNameID];
+                    if (slot < 0) return;
+
+                    AppliedUniform& applied = _appliedUniforms[slot];
+                    const unsigned int modifiedCount = uniform.getModifiedCount();
+                    if (applied.uniform != &uniform || applied.modifiedCount != modifiedCount)
                     {
-                        const Uniform* lastAppliedUniform = _lastAppliedUniformList[location].first.get();
-                        if (lastAppliedUniform != &uniform)
-                        {
-                            // new attribute
-                            uniform.apply(_extensions.get(),location);
-                            _lastAppliedUniformList[location].first = &uniform;
-                            _lastAppliedUniformList[location].second = uniform.getModifiedCount();
-                        }
-                        else if (_lastAppliedUniformList[location].second != uniform.getModifiedCount())
-                        {
-                            // existing attribute has been modified
-                            uniform.apply(_extensions.get(),location);
-                            _lastAppliedUniformList[location].first = &uniform;
-                            _lastAppliedUniformList[location].second = uniform.getModifiedCount();
-                        }
+                        uniform.apply(_extensions.get(), applied.location);
+                        applied.uniform = &uniform;
+                        applied.modifiedCount = modifiedCount;
                     }
                 }
 
@@ -382,11 +379,24 @@ class OSG_EXPORT Program : public osg::StateAttribute
 
                 typedef std::pair<osg::ref_ptr<const osg::Uniform>, unsigned int> UniformModifiedCountPair;
                 typedef std::map<unsigned int, UniformModifiedCountPair> LastAppliedUniformList;
+                /** Only used by applications built against headers from before _appliedUniforms. */
                 mutable LastAppliedUniformList _lastAppliedUniformList;
 
                 typedef std::vector< ref_ptr<Shader> > ShaderList;
                 ShaderList _shadersToDetach;
                 ShaderList _shadersToAttach;
+
+                struct AppliedUniform
+                {
+                    GLint location = -1;
+                    osg::ref_ptr<const osg::Uniform> uniform;
+                    unsigned int modifiedCount = 0;
+                };
+
+                void rebuildUniformSlots();
+
+                std::vector<int> _uniformSlotByNameID;
+                mutable std::vector<AppliedUniform> _appliedUniforms;
 
             private:
                 PerContextProgram();        // disallowed

@@ -685,6 +685,21 @@ void Program::PerContextProgram::requestLink()
 }
 
 
+void Program::PerContextProgram::rebuildUniformSlots()
+{
+    _uniformSlotByNameID.clear();
+    _appliedUniforms.clear();
+    for (ActiveUniformMap::const_iterator itr = _uniformInfoMap.begin(); itr != _uniformInfoMap.end(); ++itr)
+    {
+        if (itr->first >= _uniformSlotByNameID.size())
+            _uniformSlotByNameID.resize(itr->first + 1, -1);
+        _uniformSlotByNameID[itr->first] = static_cast<int>(_appliedUniforms.size());
+        AppliedUniform applied;
+        applied.location = itr->second._location;
+        _appliedUniforms.push_back(applied);
+    }
+}
+
 void Program::PerContextProgram::linkProgram(osg::State& state)
 {
     if( ! _needsLink ) return;
@@ -759,6 +774,8 @@ void Program::PerContextProgram::linkProgram(osg::State& state)
     _uniformInfoMap.clear();
     _attribInfoMap.clear();
     _lastAppliedUniformList.clear();
+    _uniformSlotByNameID.clear();
+    _appliedUniforms.clear();
 
     if (!_loadedBinary)
     {
@@ -1041,6 +1058,7 @@ void Program::PerContextProgram::linkProgram(osg::State& state)
 
     //state.checkGLErrors("After Program::PerContextProgram::linkProgram.");
 
+    rebuildUniformSlots();
 }
 
 bool Program::PerContextProgram::validateProgram()
