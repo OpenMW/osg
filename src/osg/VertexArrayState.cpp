@@ -829,6 +829,10 @@ void VertexArrayState::dirty()
         (*itr)->modifiedCount = 0xffffffff;
     }
 
+    // GL_ARRAY_BUFFER isn't part of the vertex array object, so another drawable may have bound its own buffer since.
+    // Arrays that didn't change have a clean buffer object, which would otherwise be assumed to still be bound.
+    _currentVBO = 0;
+
     setRequiresSetArrays(true);
 }
 
