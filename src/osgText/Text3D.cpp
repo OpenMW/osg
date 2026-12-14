@@ -246,6 +246,8 @@ void Text3D::computeGlyphRepresentation()
 {
     if (_font.valid() == false) return;
 
+    dirtyGLObjects();
+
     _textRenderInfo.clear();
     _lineCount = 0;
 
