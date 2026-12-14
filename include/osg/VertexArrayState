@@ -78,7 +78,8 @@ class OSG_EXPORT VertexArrayState : public osg::Referenced
 
         inline void unbindVertexBufferObject()
         {
-            if (!_currentVBO) return;
+            // with a vertex array object no _currentVBO only means that it isn't known what is bound
+            if (!_currentVBO && !_vertexArrayObject) return;
             _ext->glBindBuffer(GL_ARRAY_BUFFER_ARB,0);
             _currentVBO = 0;
         }
