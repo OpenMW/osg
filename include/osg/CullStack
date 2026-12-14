@@ -214,6 +214,8 @@ class OSG_EXPORT CullStack : public osg::CullSettings
         CullingSet*                                                 _back_modelviewCullingStack;
 
         void computeFrustumVolume();
+
+        void pushCullingSetInsideFrustum();
         float                                                       _frustumVolume;
 
         unsigned int                                                _bbCornerNear;

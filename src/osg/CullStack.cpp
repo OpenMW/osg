@@ -133,6 +133,33 @@ void CullStack::pushCullingSet()
 
 }
 
+void CullStack::pushCullingSetInsideFrustum()
+{
+    _MVPW_Stack.push_back(0L);
+
+    if (_index_modelviewCullingStack>=_modelviewCullingStack.size())
+    {
+        _modelviewCullingStack.push_back(CullingSet());
+    }
+
+    const CullingSet& parent = _modelviewCullingStack[_index_modelviewCullingStack-1];
+    CullingSet& cullingSet = _modelviewCullingStack[_index_modelviewCullingStack++];
+
+    cullingSet.setCullingMask(parent.getCullingMask());
+    cullingSet.setSmallFeatureCullingPixelSize(parent.getSmallFeatureCullingPixelSize());
+    cullingSet.setPixelSizeVector(CullingSet::computePixelSizeVector(*_viewportStack.back(),*_projectionStack.back(),*_modelviewStack.back()));
+    cullingSet.getStateFrustumList().clear();
+
+    // the same as Polytope::setAndTransformProvidingInverse() leaves behind when no planes are active
+    Polytope& frustum = cullingSet.getFrustum();
+    frustum.getReferenceVertexList().clear();
+    frustum.getPlaneList().clear();
+    frustum.getCurrentMask() = 0;
+    frustum.setResultMask(0);
+
+    _back_modelviewCullingStack = &cullingSet;
+}
+
 void CullStack::popCullingSet()
 {
     _MVPW_Stack.pop_back();
@@ -211,7 +238,13 @@ void CullStack::pushModelViewMatrix(RefMatrix* matrix, Transform::ReferenceFrame
 
     _modelviewStack.push_back(matrix);
 
-    pushCullingSet();
+    // Once a node is inside every plane so is anything relative to it, so there are no planes left to transform.
+    const bool insideFrustum = referenceFrame==Transform::RELATIVE_RF && _index_modelviewCullingStack>0 &&
+                               _occluderList.empty() && getCurrentCullingSet().getStateFrustumList().empty() &&
+                               getCurrentCullingSet().getFrustum().getCurrentMask()==0;
+
+    if (insideFrustum) pushCullingSetInsideFrustum();
+    else pushCullingSet();
 
     osg::Matrix inv;
     inv.invert(*matrix);
