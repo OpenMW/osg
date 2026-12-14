@@ -731,7 +731,9 @@ GLExtensions::GLExtensions(unsigned int in_contextID):
     isVBOSupported = validContext && (OSG_GLES2_FEATURES || OSG_GLES3_FEATURES || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID,"GL_ARB_vertex_buffer_object"));
     isPBOSupported = validContext && ((OSG_GLES3_FEATURES && glVersion >= 3.0) || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID,"GL_ARB_pixel_buffer_object"));
     isTBOSupported = validContext && osg::isGLExtensionSupported(contextID,"GL_ARB_texture_buffer_object");
-    isVAOSupported = validContext && ((OSG_GLES3_FEATURES && glVersion >= 3.0) || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID, "GL_ARB_vertex_array_object", "GL_OES_vertex_array_object"));
+    bool isStandardVAOSupported = validContext && ((OSG_GLES3_FEATURES && glVersion >= 3.0) || OSG_GL3_FEATURES || osg::isGLExtensionSupported(contextID, "GL_ARB_vertex_array_object", "GL_OES_vertex_array_object"));
+    bool isAppleVAOSupported = validContext && osg::isGLExtensionSupported(contextID, "GL_APPLE_vertex_array_object");
+    isVAOSupported = isStandardVAOSupported || isAppleVAOSupported;
     isTransformFeedbackSupported = validContext && osg::isGLExtensionSupported(contextID, "GL_ARB_transform_feedback2");
     isBufferObjectSupported = isVBOSupported || isPBOSupported;
 
@@ -1213,10 +1215,22 @@ GLExtensions::GLExtensions(unsigned int in_contextID):
     osg::setGLExtensionFuncPtr(glGetTransformFeedbacki64_v, "glGetTransformFeedbacki64_v", validContext);
 
     //Vertex Array Object
-    osg::setGLExtensionFuncPtr(glGenVertexArrays, "glGenVertexArrays", "glGenVertexArraysOES", validContext);
-    osg::setGLExtensionFuncPtr(glBindVertexArray, "glBindVertexArray", "glBindVertexArrayOES", validContext);
-    osg::setGLExtensionFuncPtr(glDeleteVertexArrays, "glDeleteVertexArrays", "glDeleteVertexArraysOES", validContext);
-    osg::setGLExtensionFuncPtr(glIsVertexArray, "glIsVertexArray", "glIsVertexArrayOES", validContext);
+    // APPLE VAOs are specified slightly differently from ARB/core ones and have their own entry points, so only fall
+    // back to them when the context offers nothing else.
+    if (isAppleVAOSupported && !isStandardVAOSupported)
+    {
+        osg::setGLExtensionFuncPtr(glGenVertexArrays, "glGenVertexArraysAPPLE", validContext);
+        osg::setGLExtensionFuncPtr(glBindVertexArray, "glBindVertexArrayAPPLE", validContext);
+        osg::setGLExtensionFuncPtr(glDeleteVertexArrays, "glDeleteVertexArraysAPPLE", validContext);
+        osg::setGLExtensionFuncPtr(glIsVertexArray, "glIsVertexArrayAPPLE", validContext);
+    }
+    else
+    {
+        osg::setGLExtensionFuncPtr(glGenVertexArrays, "glGenVertexArrays", "glGenVertexArraysOES", validContext);
+        osg::setGLExtensionFuncPtr(glBindVertexArray, "glBindVertexArray", "glBindVertexArrayOES", validContext);
+        osg::setGLExtensionFuncPtr(glDeleteVertexArrays, "glDeleteVertexArrays", "glDeleteVertexArraysOES", validContext);
+        osg::setGLExtensionFuncPtr(glIsVertexArray, "glIsVertexArray", "glIsVertexArrayOES", validContext);
+    }
 
     // OpenGL 4.3 / ARB_vertex_attrib_binding
     isVertexAttribBindingSupported = validContext && (isGLExtensionOrVersionSupported(contextID, "GL_ARB_vertex_attrib_binding", 4.3f));
