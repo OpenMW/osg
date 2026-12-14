@@ -695,6 +695,11 @@ void IncrementalCompileOperation::operator () (osg::GraphicsContext* context)
 
     //level = osg::NOTICE;
 
+    // This runs after the frame is drawn, with the last drawable's vertex array object still bound. Compiling buffer
+    // objects into it would replace its element buffer binding, so start from no vertex array object, which is what
+    // the drawables' compileGLObjects() expect and restore.
+    context->getState()->unbindVertexArrayObject();
+
     CompileInfo compileInfo(context, this);
     compileInfo.maxNumObjectsToCompile = _maximumNumOfObjectsToCompilePerFrame;
     compileInfo.allocatedTime = compileTime;
