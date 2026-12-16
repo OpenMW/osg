@@ -18,6 +18,7 @@
 
 #include "UnitTestFramework.h"
 
+#include <osg/CullStack>
 #include <osg/Image>
 #include <osg/Matrixd>
 #include <osg/Matrixf>
@@ -557,6 +558,102 @@ OSGUTX_BEGIN_TESTSUITE(Matrix)
 OSGUTX_END_TESTSUITE
 
 OSGUTX_AUTOREGISTER_TESTSUITE_AT(Matrix, root.osg)
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//  CullStack Tests
+//
+class CullStackTestFixture
+{
+public:
+
+    CullStackTestFixture();
+
+    void testInsideParentLeavesNoActivePlanes(const osgUtx::TestContext& ctx);
+    void testOnlyPlanesCrossingParentStayActive(const osgUtx::TestContext& ctx);
+    void testPlaneAddedBelowInsideParentIsActive(const osgUtx::TestContext& ctx);
+    void testAbsoluteTransformIgnoresParent(const osgUtx::TestContext& ctx);
+
+private:
+
+    enum { LEFT = 0x1, RIGHT = 0x2, BOTTOM = 0x4, TOP = 0x8, ADDED = 0x10 };
+
+    void pushTransformWithBound(const BoundingSphere& bound, const Vec3& translation, Transform::ReferenceFrame referenceFrame);
+
+    Polytope::ClippingMask activePlanes() const { return _cullStack.getCurrentCullingSet().getFrustum().getCurrentMask(); }
+
+    CullStack _cullStack;
+};
+
+CullStackTestFixture::CullStackTestFixture()
+{
+    _cullStack.setCullingMode(CullSettings::VIEW_FRUSTUM_SIDES_CULLING);
+    _cullStack.pushViewport(new Viewport(0, 0, 100, 100));
+    _cullStack.pushProjectionMatrix(new RefMatrix(Matrix::ortho(-10, 10, -10, 10, -10, 10)));
+    _cullStack.pushModelViewMatrix(new RefMatrix, Transform::ABSOLUTE_RF);
+}
+
+void CullStackTestFixture::pushTransformWithBound(const BoundingSphere& bound, const Vec3& translation, Transform::ReferenceFrame referenceFrame)
+{
+    _cullStack.isCulled(bound);
+    _cullStack.pushCurrentMask();
+    _cullStack.pushModelViewMatrix(new RefMatrix(Matrix::translate(translation)), referenceFrame);
+}
+
+void CullStackTestFixture::testInsideParentLeavesNoActivePlanes(const osgUtx::TestContext& ctx)
+{
+    OSGUTX_TEST_F( activePlanes() == (LEFT|RIGHT|BOTTOM|TOP) )
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(1, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 1), Vec3(2, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+}
+
+void CullStackTestFixture::testOnlyPlanesCrossingParentStayActive(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(10, 0, 0), 5), Vec3(10, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == RIGHT )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(2, 0, 0), 1)) )
+    OSGUTX_TEST_F( !_cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 3), Vec3(12, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == RIGHT )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+
+    _cullStack.popModelViewMatrix();
+    _cullStack.popCurrentMask();
+    pushTransformWithBound(BoundingSphere(Vec3(-3, 0, 0), 1), Vec3(7, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+}
+
+void CullStackTestFixture::testPlaneAddedBelowInsideParentIsActive(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(0, 0, 0), Transform::RELATIVE_RF);
+
+    _cullStack.getProjectionCullingStack().back().getFrustum().add(Plane(1, 0, 0, 0));
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(-3, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == ADDED )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+    OSGUTX_TEST_F( !_cullStack.isCulled(BoundingSphere(Vec3(3, 0, 0), 1)) )
+}
+
+void CullStackTestFixture::testAbsoluteTransformIgnoresParent(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(100, 0, 0), Transform::ABSOLUTE_RF);
+    OSGUTX_TEST_F( activePlanes() == (LEFT|RIGHT|BOTTOM|TOP) )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+}
+
+OSGUTX_BEGIN_TESTSUITE(CullStack)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testInsideParentLeavesNoActivePlanes)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testOnlyPlanesCrossingParentStayActive)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testPlaneAddedBelowInsideParentIsActive)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testAbsoluteTransformIgnoresParent)
+OSGUTX_END_TESTSUITE
+
+OSGUTX_AUTOREGISTER_TESTSUITE_AT(CullStack, root.osg)
 
 
 }

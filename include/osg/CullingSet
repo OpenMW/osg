@@ -91,6 +91,11 @@ class OSG_EXPORT CullingSet : public Referenced
 
         inline void set(const CullingSet& cs,const Matrix& matrix, const Vec4& pixelSizeVector)
         {
+            set(cs,matrix,pixelSizeVector,cs._frustum.getCurrentMask());
+        }
+
+        inline void set(const CullingSet& cs,const Matrix& matrix, const Vec4& pixelSizeVector, Polytope::ClippingMask activeFrustumPlanes)
+        {
             _mask = cs._mask;
             _stateFrustumList = cs._stateFrustumList;
             _occluderList = cs._occluderList;
@@ -100,7 +105,7 @@ class OSG_EXPORT CullingSet : public Referenced
             //_frustum = cs._frustum;
             //_frustum.transformProvidingInverse(matrix);
 
-            _frustum.setAndTransformProvidingInverse(cs._frustum,matrix);
+            _frustum.setAndTransformActivePlanesProvidingInverse(cs._frustum,matrix,activeFrustumPlanes);
 
             for(StateFrustumList::iterator sitr=_stateFrustumList.begin();
                 sitr!=_stateFrustumList.end();

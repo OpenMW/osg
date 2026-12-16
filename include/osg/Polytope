@@ -129,6 +129,32 @@ class OSG_EXPORT Polytope
             _maskStack.back() = _resultMask;
         }
 
+        /** Planes not in activeMask aren't transformed, but replaced by one that contains everything, so the others keep their index.*/
+        inline void setAndTransformActivePlanesProvidingInverse(const Polytope& pt, const osg::Matrix& matrix, ClippingMask activeMask)
+        {
+            _referenceVertexList = pt._referenceVertexList;
+            _planeList.resize(pt._planeList.size());
+            _resultMask = 0;
+
+            ClippingMask selector_mask = 0x1;
+            for(unsigned int i=0; i<_planeList.size(); ++i)
+            {
+                if (activeMask&selector_mask)
+                {
+                    _planeList[i] = pt._planeList[i];
+                    _planeList[i].transformProvidingInverse(matrix);
+                    _resultMask |= selector_mask;
+                }
+                else
+                {
+                    _planeList[i].set(0.0,0.0,0.0,1.0);
+                }
+                selector_mask <<= 1;
+            }
+
+            _maskStack.back() = _resultMask;
+        }
+
         inline void set(const PlaneList& pl) { _planeList = pl; setupMask(); }
 
 
