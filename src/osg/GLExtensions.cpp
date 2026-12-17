@@ -424,7 +424,8 @@ OSG_INIT_SINGLETON_PROXY(GLExtensionDisableStringInitializationProxy, osg::getGL
 // Static array of percontext osg::GLExtensions instances
 
 typedef osg::buffered_object< osg::ref_ptr<GLExtensions> > BufferedExtensions;
-static BufferedExtensions s_extensions;
+// Never destroyed, as a State that lives until exit still needs it in its destructor.
+static BufferedExtensions& s_extensions = *new BufferedExtensions;
 
 GLExtensions* GLExtensions::Get(unsigned int in_contextID, bool createIfNotInitalized)
 {
