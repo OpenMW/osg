@@ -91,6 +91,11 @@ void CullStack::reset()
 
 void CullStack::pushCullingSet()
 {
+    pushCullingSet(_projectionCullingStack.back().getFrustum().getCurrentMask());
+}
+
+void CullStack::pushCullingSet(Polytope::ClippingMask activeFrustumPlanes)
+{
     _MVPW_Stack.push_back(0L);
 
     if (_index_modelviewCullingStack==0)
@@ -114,7 +119,7 @@ void CullStack::pushCullingSet()
             _modelviewCullingStack.push_back(CullingSet());
         }
 
-        _modelviewCullingStack[_index_modelviewCullingStack++].set(_projectionCullingStack.back(),*_modelviewStack.back(),pixelSizeVector);
+        _modelviewCullingStack[_index_modelviewCullingStack++].set(_projectionCullingStack.back(),*_modelviewStack.back(),pixelSizeVector,activeFrustumPlanes);
 
     }
 
@@ -211,7 +216,18 @@ void CullStack::pushModelViewMatrix(RefMatrix* matrix, Transform::ReferenceFrame
 
     _modelviewStack.push_back(matrix);
 
-    pushCullingSet();
+    Polytope::ClippingMask activeFrustumPlanes = _projectionCullingStack.back().getFrustum().getCurrentMask();
+    if (referenceFrame==Transform::RELATIVE_RF && _index_modelviewCullingStack>0)
+    {
+        const Polytope& parentFrustum = getCurrentCullingSet().getFrustum();
+        Polytope::ClippingMask selector_mask = 0x1;
+        for(unsigned int i=0; i<parentFrustum.getPlaneList().size(); ++i)
+        {
+            if (!(parentFrustum.getCurrentMask()&selector_mask)) activeFrustumPlanes &= ~selector_mask;
+            selector_mask <<= 1;
+        }
+    }
+    pushCullingSet(activeFrustumPlanes);
 
     osg::Matrix inv;
     inv.invert(*matrix);

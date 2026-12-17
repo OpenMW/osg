@@ -18,15 +18,23 @@
 
 #include "UnitTestFramework.h"
 
+#include <osg/Camera>
+#include <osg/CullStack>
+#include <osg/Geometry>
 #include <osg/Image>
+#include <osg/MatrixTransform>
 #include <osg/Matrixd>
 #include <osg/Matrixf>
 #include <osg/Texture>
 #include <osg/Vec3d>
 #include <osg/Vec3>
+#include <osgUtil/CullVisitor>
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <set>
 #include <sstream>
+#include <string>
 #include <vector>
 
 namespace osg
@@ -557,6 +565,460 @@ OSGUTX_BEGIN_TESTSUITE(Matrix)
 OSGUTX_END_TESTSUITE
 
 OSGUTX_AUTOREGISTER_TESTSUITE_AT(Matrix, root.osg)
+
+///////////////////////////////////////////////////////////////////////////////
+//
+//  CullStack Tests
+//
+class CullStackTestFixture
+{
+public:
+
+    CullStackTestFixture();
+
+    void testInsideParentLeavesNoActivePlanes(const osgUtx::TestContext& ctx);
+    void testOnlyPlanesCrossingParentStayActive(const osgUtx::TestContext& ctx);
+    void testPlaneAddedBelowInsideParentIsActive(const osgUtx::TestContext& ctx);
+    void testAbsoluteTransformIgnoresParent(const osgUtx::TestContext& ctx);
+    void testActivePlanesKeepTheirProjectionIndex(const osgUtx::TestContext& ctx);
+    void testInactivePlanesNeverCull(const osgUtx::TestContext& ctx);
+    void testPushCullingSetActivatesAllPlanes(const osgUtx::TestContext& ctx);
+    void testPlaneMaskedOffInProjectionStaysInactive(const osgUtx::TestContext& ctx);
+    void testMaskHasNoBitsWithoutPlane(const osgUtx::TestContext& ctx);
+    void testPopRestoresParentPlanes(const osgUtx::TestContext& ctx);
+
+private:
+
+    enum { LEFT = 0x1, RIGHT = 0x2, BOTTOM = 0x4, TOP = 0x8, ADDED = 0x10 };
+
+    void pushTransformWithBound(const BoundingSphere& bound, const Vec3& translation, Transform::ReferenceFrame referenceFrame);
+
+    Polytope::ClippingMask activePlanes() const { return _cullStack.getCurrentCullingSet().getFrustum().getCurrentMask(); }
+
+    CullStack _cullStack;
+};
+
+CullStackTestFixture::CullStackTestFixture()
+{
+    _cullStack.setCullingMode(CullSettings::VIEW_FRUSTUM_SIDES_CULLING);
+    _cullStack.pushViewport(new Viewport(0, 0, 100, 100));
+    _cullStack.pushProjectionMatrix(new RefMatrix(Matrix::ortho(-10, 10, -10, 10, -10, 10)));
+    _cullStack.pushModelViewMatrix(new RefMatrix, Transform::ABSOLUTE_RF);
+}
+
+void CullStackTestFixture::pushTransformWithBound(const BoundingSphere& bound, const Vec3& translation, Transform::ReferenceFrame referenceFrame)
+{
+    _cullStack.isCulled(bound);
+    _cullStack.pushCurrentMask();
+    _cullStack.pushModelViewMatrix(new RefMatrix(Matrix::translate(translation)), referenceFrame);
+}
+
+void CullStackTestFixture::testInsideParentLeavesNoActivePlanes(const osgUtx::TestContext& ctx)
+{
+    OSGUTX_TEST_F( activePlanes() == (LEFT|RIGHT|BOTTOM|TOP) )
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(1, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 1), Vec3(2, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+}
+
+void CullStackTestFixture::testOnlyPlanesCrossingParentStayActive(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(10, 0, 0), 5), Vec3(10, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == RIGHT )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(2, 0, 0), 1)) )
+    OSGUTX_TEST_F( !_cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 3), Vec3(12, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == RIGHT )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+
+    _cullStack.popModelViewMatrix();
+    _cullStack.popCurrentMask();
+    pushTransformWithBound(BoundingSphere(Vec3(-3, 0, 0), 1), Vec3(7, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+}
+
+void CullStackTestFixture::testPlaneAddedBelowInsideParentIsActive(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(0, 0, 0), Transform::RELATIVE_RF);
+
+    _cullStack.getProjectionCullingStack().back().getFrustum().add(Plane(1, 0, 0, 0));
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(-3, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == ADDED )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+    OSGUTX_TEST_F( !_cullStack.isCulled(BoundingSphere(Vec3(3, 0, 0), 1)) )
+}
+
+void CullStackTestFixture::testAbsoluteTransformIgnoresParent(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(100, 0, 0), Transform::ABSOLUTE_RF);
+    OSGUTX_TEST_F( activePlanes() == (LEFT|RIGHT|BOTTOM|TOP) )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(0, 0, 0), 1)) )
+}
+
+void CullStackTestFixture::testActivePlanesKeepTheirProjectionIndex(const osgUtx::TestContext& ctx)
+{
+    const Vec3 translation(10, 10, 0);
+    pushTransformWithBound(BoundingSphere(translation, 5), translation, Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == (RIGHT|TOP) )
+
+    Polytope allPlanes;
+    allPlanes.setAndTransformProvidingInverse(_cullStack.getProjectionCullingStack().back().getFrustum(), *_cullStack.getModelViewMatrix());
+    const Polytope::PlaneList& planes = _cullStack.getCurrentCullingSet().getFrustum().getPlaneList();
+    OSGUTX_TEST_F( planes.size() == 4 )
+    OSGUTX_TEST_F( planes[1] == allPlanes.getPlaneList()[1] )
+    OSGUTX_TEST_F( planes[3] == allPlanes.getPlaneList()[3] )
+}
+
+void CullStackTestFixture::testInactivePlanesNeverCull(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(10, 0, 0), 5), Vec3(10, 0, 0), Transform::RELATIVE_RF);
+
+    const Polytope::PlaneList& planes = _cullStack.getCurrentCullingSet().getFrustum().getPlaneList();
+    OSGUTX_TEST_F( planes.size() == 4 )
+    const Vec3 farAway(-1000, 1000, -1000);
+    OSGUTX_TEST_F( planes[0].distance(farAway) > 0 && planes[0].intersect(BoundingSphere(farAway, 1)) >= 0 )
+    OSGUTX_TEST_F( planes[2].distance(farAway) > 0 && planes[2].intersect(BoundingSphere(farAway, 1)) >= 0 )
+    OSGUTX_TEST_F( planes[3].distance(farAway) > 0 && planes[3].intersect(BoundingSphere(farAway, 1)) >= 0 )
+}
+
+void CullStackTestFixture::testPushCullingSetActivatesAllPlanes(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(0, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+
+    Polytope shadowFrustum;
+    shadowFrustum.add(Plane(1, 0, 0, 0));
+    shadowFrustum.add(Plane(-1, 0, 0, 5));
+    _cullStack.getProjectionCullingStack().back().setFrustum(shadowFrustum);
+    _cullStack.pushCullingSet();
+    OSGUTX_TEST_F( activePlanes() == (LEFT|RIGHT) )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(-3, 0, 0), 1)) )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(7, 0, 0), 1)) )
+    OSGUTX_TEST_F( !_cullStack.isCulled(BoundingSphere(Vec3(2, 0, 0), 1)) )
+}
+
+void CullStackTestFixture::testPlaneMaskedOffInProjectionStaysInactive(const osgUtx::TestContext& ctx)
+{
+    Polytope& projectionFrustum = _cullStack.getProjectionCullingStack().back().getFrustum();
+    projectionFrustum.setResultMask(LEFT|BOTTOM|TOP);
+    projectionFrustum.pushCurrentMask();
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 100), Vec3(1, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == (LEFT|BOTTOM|TOP) )
+    OSGUTX_TEST_F( !_cullStack.isCulled(BoundingSphere(Vec3(50, 0, 0), 1)) )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(-50, 0, 0), 1)) )
+}
+
+void CullStackTestFixture::testMaskHasNoBitsWithoutPlane(const osgUtx::TestContext& ctx)
+{
+    _cullStack.getProjectionCullingStack().back().getFrustum().getPlaneList().pop_back();
+
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 100), Vec3(0, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == (LEFT|RIGHT|BOTTOM) )
+}
+
+void CullStackTestFixture::testPopRestoresParentPlanes(const osgUtx::TestContext& ctx)
+{
+    pushTransformWithBound(BoundingSphere(Vec3(0, 0, 0), 5), Vec3(0, 0, 0), Transform::RELATIVE_RF);
+    OSGUTX_TEST_F( activePlanes() == 0 )
+
+    _cullStack.popModelViewMatrix();
+    _cullStack.popCurrentMask();
+    OSGUTX_TEST_F( activePlanes() == (LEFT|RIGHT|BOTTOM|TOP) )
+    OSGUTX_TEST_F( _cullStack.isCulled(BoundingSphere(Vec3(-50, 0, 0), 1)) )
+}
+
+// Culls random scenes normally and with all planes of the projection's frustum pushed again below each Transform, which has to
+// give the same drawables and the same near and far.
+class CullVisitorTestFixture
+{
+public:
+
+    void testSameAsAllPlanes(const osgUtx::TestContext& ctx) { compareScenes(ctx, KEEP_FRUSTUM); }
+    void testSameAsAllPlanesWithPlaneAdded(const osgUtx::TestContext& ctx) { compareScenes(ctx, ADD_PLANE); }
+    void testSameAsAllPlanesWithLastPlaneRemoved(const osgUtx::TestContext& ctx) { compareScenes(ctx, REMOVE_LAST_PLANE); }
+    void testSameAsAllPlanesWithPlaneMaskedOff(const osgUtx::TestContext& ctx) { compareScenes(ctx, MASK_PLANE_OFF); }
+    void testSameAsAllPlanesWithFrustumPushed(const osgUtx::TestContext& ctx) { compareScenes(ctx, PUSH_OTHER_FRUSTUM); }
+    void testNothingLostWithPlaneReplaced(const osgUtx::TestContext& ctx) { compareScenes(ctx, REPLACE_PLANE); }
+    void testNothingLostWithPlaneErased(const osgUtx::TestContext& ctx) { compareScenes(ctx, ERASE_PLANE); }
+    void testNothingLostWithPlanesReversed(const osgUtx::TestContext& ctx) { compareScenes(ctx, REVERSE_PLANES); }
+
+private:
+
+    enum FrustumChange { KEEP_FRUSTUM, ADD_PLANE, REMOVE_LAST_PLANE, MASK_PLANE_OFF, PUSH_OTHER_FRUSTUM, REPLACE_PLANE, ERASE_PLANE, REVERSE_PLANES };
+
+    enum PlanesBelowTransforms { PLANES_CROSSING_PARENT, ALL_PLANES };
+
+    typedef std::multiset<std::string> DrawableNames;
+
+    struct CullResult
+    {
+        DrawableNames drawables;
+        double zNear;
+        double zFar;
+    };
+
+    class Random
+    {
+    public:
+        explicit Random(unsigned int seed): _state(seed) {}
+        unsigned int integer() { _state = _state*1664525u+1013904223u; return _state>>8; }
+        float real(float min, float max) { return min+(max-min)*float(integer()%65536)/65535.0f; }
+        bool chance(float probability) { return real(0.0f, 1.0f)<probability; }
+        Vec3 vec(float extent) { const float x=real(-extent,extent), y=real(-extent,extent); return Vec3(x, y, real(-extent,extent)); }
+    private:
+        unsigned int _state;
+    };
+
+    struct PushAllPlanes : public NodeCallback
+    {
+        virtual void operator()(Node* node, NodeVisitor* nv)
+        {
+            osgUtil::CullVisitor* cv = static_cast<osgUtil::CullVisitor*>(nv);
+            cv->pushCullingSet();
+            traverse(node, nv);
+            cv->popCullingSet();
+        }
+    };
+
+    struct CountInactivePlanes : public NodeCallback
+    {
+        explicit CountInactivePlanes(unsigned int& transformsWithInactivePlanes): _transformsWithInactivePlanes(transformsWithInactivePlanes) {}
+
+        virtual void operator()(Node* node, NodeVisitor* nv)
+        {
+            const Polytope& frustum = static_cast<osgUtil::CullVisitor*>(nv)->getCurrentCullingSet().getFrustum();
+            if (frustum.getCurrentMask()!=(1u<<frustum.getPlaneList().size())-1) ++_transformsWithInactivePlanes;
+            traverse(node, nv);
+        }
+
+        unsigned int& _transformsWithInactivePlanes;
+    };
+
+    struct ChangeFrustum : public NodeCallback
+    {
+        ChangeFrustum(FrustumChange change, const Plane& plane, unsigned int index): _change(change), _plane(plane), _index(index) {}
+
+        virtual void operator()(Node* node, NodeVisitor* nv)
+        {
+            osgUtil::CullVisitor* cv = static_cast<osgUtil::CullVisitor*>(nv);
+            const Polytope original = cv->getProjectionCullingStack().back().getFrustum();
+            Polytope::PlaneList planes = original.getPlaneList();
+            const unsigned int index = _index%planes.size();
+
+            switch(_change)
+            {
+                case(KEEP_FRUSTUM): break;
+                case(ADD_PLANE): planes.push_back(_plane); break;
+                case(REMOVE_LAST_PLANE): if (planes.size()>1) planes.pop_back(); break;
+                case(REPLACE_PLANE): planes[index] = _plane; break;
+                case(ERASE_PLANE): if (planes.size()>1) planes.erase(planes.begin()+index); break;
+                case(REVERSE_PLANES): std::reverse(planes.begin(), planes.end()); break;
+                case(PUSH_OTHER_FRUSTUM): planes.erase(planes.begin()); planes.push_back(_plane); break;
+                case(MASK_PLANE_OFF):
+                {
+                    Polytope& projectionFrustum = cv->getProjectionCullingStack().back().getFrustum();
+                    const Polytope::ClippingMask mask = projectionFrustum.getCurrentMask()&~(1u<<index);
+                    projectionFrustum.setResultMask(mask);
+                    projectionFrustum.pushCurrentMask();
+                    break;
+                }
+            }
+
+            if (_change!=MASK_PLANE_OFF) cv->getProjectionCullingStack().back().getFrustum().set(planes);
+            if (_change==PUSH_OTHER_FRUSTUM) cv->pushCullingSet();
+            traverse(node, nv);
+            if (_change==PUSH_OTHER_FRUSTUM) cv->popCullingSet();
+            cv->getProjectionCullingStack().back().getFrustum() = original;
+        }
+
+        FrustumChange _change;
+        Plane _plane;
+        unsigned int _index;
+    };
+
+    ref_ptr<Geometry> createBox(Random& random);
+    ref_ptr<Group> createSubgraph(Random& random, FrustumChange change, PlanesBelowTransforms planesBelowTransforms, int depth, float extent);
+    CullResult cull(unsigned int seed, FrustumChange change, PlanesBelowTransforms planesBelowTransforms);
+    void collectDrawables(osgUtil::StateGraph& stateGraph, DrawableNames& names);
+    void compareScenes(const osgUtx::TestContext& ctx, FrustumChange change);
+
+    unsigned int _numDrawables;
+    unsigned int _numTransformsWithInactivePlanes;
+};
+
+ref_ptr<Geometry> CullVisitorTestFixture::createBox(Random& random)
+{
+    const float size = random.real(0.2f, 3.0f);
+    ref_ptr<Vec3Array> vertices = new Vec3Array;
+    for(unsigned int i=0; i<8; ++i) vertices->push_back(Vec3(i&1 ? size : -size, i&2 ? size : -size, i&4 ? size : -size));
+
+    ref_ptr<Geometry> geometry = new Geometry;
+    geometry->setVertexArray(vertices.get());
+    geometry->addPrimitiveSet(new DrawArrays(GL_TRIANGLE_STRIP, 0, 8));
+    std::ostringstream name;
+    name << _numDrawables++;
+    geometry->setName(name.str());
+    return geometry;
+}
+
+ref_ptr<Group> CullVisitorTestFixture::createSubgraph(Random& random, FrustumChange change, PlanesBelowTransforms planesBelowTransforms, int depth, float extent)
+{
+    const Vec3 axis = random.vec(1.0f)+Vec3(0, 0, 2);
+    const Matrix matrix = Matrix::rotate(random.real(0.0f, 6.28f), axis)*Matrix::translate(random.vec(extent));
+
+    ref_ptr<Group> group;
+    const float kind = random.real(0.0f, 1.0f);
+    if (kind<0.04f)
+    {
+        ref_ptr<Camera> camera = new Camera;
+        camera->setRenderOrder(Camera::PRE_RENDER);
+        camera->setReferenceFrame(random.chance(0.5f) ? Transform::ABSOLUTE_RF : Transform::RELATIVE_RF);
+        camera->setComputeNearFarMode(CullSettings::DO_NOT_COMPUTE_NEAR_FAR);
+        camera->setProjectionMatrixAsOrtho(-5, 5, -5, 5, -10, 10);
+        camera->setViewMatrix(matrix);
+        camera->setViewport(0, 0, 64, 64);
+        group = camera;
+    }
+    else if (kind<0.7f)
+    {
+        ref_ptr<MatrixTransform> transform = new MatrixTransform(matrix);
+        if (random.chance(0.05f)) transform->setReferenceFrame(Transform::ABSOLUTE_RF);
+        if (planesBelowTransforms==ALL_PLANES) transform->addCullCallback(new PushAllPlanes);
+        else transform->addCullCallback(new CountInactivePlanes(_numTransformsWithInactivePlanes));
+        group = transform;
+    }
+    else
+    {
+        group = new Group;
+    }
+
+    if (random.chance(0.03f)) group->setCullingActive(false);
+
+    const bool changeFrustum = random.chance(0.15f);
+    Vec3 normal = random.vec(1.0f);
+    normal.normalize();
+    const Plane plane(normal, random.real(-5.0f, 5.0f)+normal.z()*22.0f);
+    const unsigned int index = random.integer();
+    if (change!=KEEP_FRUSTUM && changeFrustum) group->addCullCallback(new ChangeFrustum(change, plane, index));
+
+    group->addChild(createBox(random).get());
+    if (depth>0)
+    {
+        for(unsigned int i=0; i<3; ++i) group->addChild(createSubgraph(random, change, planesBelowTransforms, depth-1, extent*0.6f).get());
+    }
+    return group;
+}
+
+void CullVisitorTestFixture::collectDrawables(osgUtil::StateGraph& stateGraph, DrawableNames& names)
+{
+    for(osgUtil::StateGraph::LeafList::iterator itr=stateGraph._leaves.begin(); itr!=stateGraph._leaves.end(); ++itr)
+    {
+        names.insert((*itr)->getDrawable()->getName());
+    }
+    for(osgUtil::StateGraph::ChildList::iterator itr=stateGraph._children.begin(); itr!=stateGraph._children.end(); ++itr)
+    {
+        collectDrawables(*itr->second, names);
+    }
+}
+
+CullVisitorTestFixture::CullResult CullVisitorTestFixture::cull(unsigned int seed, FrustumChange change, PlanesBelowTransforms planesBelowTransforms)
+{
+    Random random(seed);
+    _numDrawables = 0;
+    ref_ptr<Group> root = new Group;
+    for(unsigned int i=0; i<3; ++i) root->addChild(createSubgraph(random, change, planesBelowTransforms, 5, 20.0f).get());
+
+    ref_ptr<Viewport> viewport = new Viewport(0, 0, 1280, 720);
+    ref_ptr<osgUtil::StateGraph> stateGraph = new osgUtil::StateGraph;
+    ref_ptr<osgUtil::RenderStage> renderStage = new osgUtil::RenderStage;
+    renderStage->setViewport(viewport.get());
+
+    ref_ptr<osgUtil::CullVisitor> cv = new osgUtil::CullVisitor;
+    cv->setStateGraph(stateGraph.get());
+    cv->setRenderStage(renderStage.get());
+    cv->setTraversalMode(NodeVisitor::TRAVERSE_ACTIVE_CHILDREN);
+    cv->setCullingMode(CullSettings::VIEW_FRUSTUM_CULLING|CullSettings::SMALL_FEATURE_CULLING);
+    cv->setComputeNearFarMode(CullSettings::COMPUTE_NEAR_FAR_USING_PRIMITIVES);
+
+    cv->pushViewport(viewport.get());
+    cv->pushProjectionMatrix(new RefMatrix(Matrix::perspective(45.0, 16.0/9.0, 1.0, 70.0)));
+    cv->pushModelViewMatrix(new RefMatrix(Matrix::lookAt(Vec3(0, -22, 3), Vec3(0, 0, 0), Vec3(0, 0, 1))), Transform::ABSOLUTE_RF);
+    root->accept(*cv);
+    cv->computeNearPlane();
+
+    CullResult result;
+    result.zNear = cv->getCalculatedNearPlane();
+    result.zFar = cv->getCalculatedFarPlane();
+    cv->popModelViewMatrix();
+    cv->popProjectionMatrix();
+    cv->popViewport();
+    collectDrawables(*stateGraph, result.drawables);
+    return result;
+}
+
+void CullVisitorTestFixture::compareScenes(const osgUtx::TestContext& ctx, FrustumChange change)
+{
+    const bool sameResultExpected = change!=REPLACE_PLANE && change!=ERASE_PLANE && change!=REVERSE_PLANES;
+    _numTransformsWithInactivePlanes = 0;
+    unsigned int numDrawn = 0;
+    unsigned int numCulled = 0;
+
+    for(unsigned int seed=0; seed<50; ++seed)
+    {
+        const CullResult actual = cull(seed, change, PLANES_CROSSING_PARENT);
+        const CullResult allPlanes = cull(seed, change, ALL_PLANES);
+        numDrawn += actual.drawables.size();
+        numCulled += _numDrawables-actual.drawables.size();
+
+        if (sameResultExpected)
+        {
+            OSGUTX_TEST_F( actual.drawables == allPlanes.drawables )
+            OSGUTX_TEST_F( actual.zNear == allPlanes.zNear )
+            OSGUTX_TEST_F( actual.zFar == allPlanes.zFar )
+        }
+        else
+        {
+            OSGUTX_TEST_F( std::includes(actual.drawables.begin(), actual.drawables.end(), allPlanes.drawables.begin(), allPlanes.drawables.end()) )
+        }
+    }
+
+    OSGUTX_TEST_F( numDrawn > 0 )
+    OSGUTX_TEST_F( numCulled > 0 )
+    OSGUTX_TEST_F( _numTransformsWithInactivePlanes > 0 )
+}
+
+OSGUTX_BEGIN_TESTSUITE(CullStack)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testInsideParentLeavesNoActivePlanes)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testOnlyPlanesCrossingParentStayActive)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testPlaneAddedBelowInsideParentIsActive)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testAbsoluteTransformIgnoresParent)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testActivePlanesKeepTheirProjectionIndex)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testInactivePlanesNeverCull)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testPushCullingSetActivatesAllPlanes)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testPlaneMaskedOffInProjectionStaysInactive)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testMaskHasNoBitsWithoutPlane)
+    OSGUTX_ADD_TESTCASE(CullStackTestFixture, testPopRestoresParentPlanes)
+OSGUTX_END_TESTSUITE
+
+OSGUTX_AUTOREGISTER_TESTSUITE_AT(CullStack, root.osg)
+
+OSGUTX_BEGIN_TESTSUITE(CullVisitor)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testSameAsAllPlanes)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testSameAsAllPlanesWithPlaneAdded)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testSameAsAllPlanesWithLastPlaneRemoved)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testSameAsAllPlanesWithPlaneMaskedOff)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testSameAsAllPlanesWithFrustumPushed)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testNothingLostWithPlaneReplaced)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testNothingLostWithPlaneErased)
+    OSGUTX_ADD_TESTCASE(CullVisitorTestFixture, testNothingLostWithPlanesReversed)
+OSGUTX_END_TESTSUITE
+
+OSGUTX_AUTOREGISTER_TESTSUITE_AT(CullVisitor, root.osg)
 
 
 }

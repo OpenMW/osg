@@ -91,16 +91,40 @@ class OSG_EXPORT CullingSet : public Referenced
 
         inline void set(const CullingSet& cs,const Matrix& matrix, const Vec4& pixelSizeVector)
         {
+            set(cs,matrix,pixelSizeVector,cs._frustum.getCurrentMask());
+        }
+
+        inline void set(const CullingSet& cs,const Matrix& matrix, const Vec4& pixelSizeVector, Polytope::ClippingMask activeFrustumPlanes)
+        {
             _mask = cs._mask;
             _stateFrustumList = cs._stateFrustumList;
             _occluderList = cs._occluderList;
             _pixelSizeVector = pixelSizeVector;
             _smallFeatureCullingPixelSize = cs._smallFeatureCullingPixelSize;
 
-            //_frustum = cs._frustum;
-            //_frustum.transformProvidingInverse(matrix);
-
-            _frustum.setAndTransformProvidingInverse(cs._frustum,matrix);
+            // Planes that aren't active are replaced instead of removed, so the masks mean the same for both frustums.
+            const Polytope::PlaneList& planes = cs._frustum.getPlaneList();
+            Polytope::PlaneList& transformedPlanes = _frustum.getPlaneList();
+            transformedPlanes.resize(planes.size());
+            Polytope::ClippingMask result_mask = 0;
+            Polytope::ClippingMask selector_mask = 0x1;
+            for(unsigned int i=0; i<planes.size(); ++i)
+            {
+                if (activeFrustumPlanes&selector_mask)
+                {
+                    transformedPlanes[i] = planes[i];
+                    transformedPlanes[i].transformProvidingInverse(matrix);
+                    result_mask |= selector_mask;
+                }
+                else
+                {
+                    transformedPlanes[i].set(0.0,0.0,0.0,1.0);
+                }
+                selector_mask <<= 1;
+            }
+            _frustum.getCurrentMask() = result_mask;
+            _frustum.setResultMask(result_mask);
+            _frustum.getReferenceVertexList() = cs._frustum.getReferenceVertexList();
 
             for(StateFrustumList::iterator sitr=_stateFrustumList.begin();
                 sitr!=_stateFrustumList.end();

@@ -213,6 +213,8 @@ class OSG_EXPORT CullStack : public osg::CullSettings
         unsigned int                                                _index_modelviewCullingStack;
         CullingSet*                                                 _back_modelviewCullingStack;
 
+        void pushCullingSet(Polytope::ClippingMask activeFrustumPlanes);
+
         void computeFrustumVolume();
         float                                                       _frustumVolume;
 
