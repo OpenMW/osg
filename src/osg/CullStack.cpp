@@ -220,10 +220,11 @@ void CullStack::pushModelViewMatrix(RefMatrix* matrix, Transform::ReferenceFrame
     if (referenceFrame==Transform::RELATIVE_RF && _index_modelviewCullingStack>0)
     {
         const Polytope& parentFrustum = getCurrentCullingSet().getFrustum();
+        Polytope::ClippingMask selector_mask = 0x1;
         for(unsigned int i=0; i<parentFrustum.getPlaneList().size(); ++i)
         {
-            const Polytope::ClippingMask plane = 1u<<i;
-            if (!(parentFrustum.getCurrentMask()&plane)) activeFrustumPlanes &= ~plane;
+            if (!(parentFrustum.getCurrentMask()&selector_mask)) activeFrustumPlanes &= ~selector_mask;
+            selector_mask <<= 1;
         }
     }
     pushCullingSet(activeFrustumPlanes);
