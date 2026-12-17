@@ -20,9 +20,11 @@ using namespace osg;
 
 
 typedef ContextDataMap ContextIDMap;
-static ContextIDMap s_contextIDMap;
-static OpenThreads::ReentrantMutex s_contextIDMapMutex;
-static ContextData::GraphicsContexts s_registeredContexts;
+
+// Never destroyed, as objects that live until exit (e.g. the RenderBin prototypes) can still need these in their destructors.
+static ContextIDMap& s_contextIDMap = *new ContextIDMap;
+static OpenThreads::ReentrantMutex& s_contextIDMapMutex = *new OpenThreads::ReentrantMutex;
+static ContextData::GraphicsContexts& s_registeredContexts = *new ContextData::GraphicsContexts;
 
 ContextData::ContextData(unsigned int contextID):
     GraphicsObjectManager("ContextData", contextID),
