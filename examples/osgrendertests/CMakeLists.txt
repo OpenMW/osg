@@ -1,0 +1,9 @@
+INCLUDE_DIRECTORIES(${EGL_INCLUDE_DIR})
+
+SET(TARGET_SRC osgrendertests.cpp )
+SET(TARGET_H SoftwareContext.h )
+SET(TARGET_EXTERNAL_LIBRARIES ${EGL_LIBRARY} )
+
+#### end var setup  ###
+
+SETUP_COMMANDLINE_EXAMPLE(osgrendertests)
