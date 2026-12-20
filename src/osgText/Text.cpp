@@ -435,8 +435,6 @@ void Text::computeGlyphRepresentation()
     Font* activefont = getActiveFont();
     if (!activefont) return;
 
-    dirtyGLObjects();
-
     if (!_coords) { _coords = new osg::Vec3Array(osg::Array::BIND_PER_VERTEX); _coords->setBufferObject(_vbo.get()); }
     else _coords->clear();
 
@@ -466,6 +464,7 @@ void Text::computeGlyphRepresentation()
     {
         _textBB.set(0,0,0,0,0,0);//no size text
         computePositions(); //to reset the origin
+        dirtyGLObjects();
         return;
     }
 
@@ -747,6 +746,8 @@ void Text::computeGlyphRepresentation()
 
     // set up the vertices for any boundinbox or alignment decoration
     setupDecoration();
+
+    dirtyGLObjects();
 }
 
 // Returns false if there are no glyphs and the width/height values are invalid.
