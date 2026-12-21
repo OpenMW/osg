@@ -116,17 +116,9 @@ Program::Program(const Program& rhs, const osg::CopyOp& copyop):
         }
     }
 
-    const osg::Program::AttribBindingList &abl = rhs.getAttribBindingList();
-    for( osg::Program::AttribBindingList::const_iterator attribute = abl.begin(); attribute != abl.end(); ++attribute )
-    {
-        addBindAttribLocation( attribute->first, attribute->second );
-    }
-
-    const osg::Program::FragDataBindingList &fdl = rhs.getFragDataBindingList();
-    for( osg::Program::FragDataBindingList::const_iterator fragdata = fdl.begin(); fragdata != fdl.end(); ++fragdata )
-    {
-        addBindFragDataLocation( fragdata->first, fragdata->second );
-    }
+    _attribBindingList = rhs._attribBindingList;
+    _fragDataBindingList = rhs._fragDataBindingList;
+    _uniformBlockBindingList = rhs._uniformBlockBindingList;
 
     _geometryVerticesOut = rhs._geometryVerticesOut;
     _geometryInputType = rhs._geometryInputType;
