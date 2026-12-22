@@ -19,6 +19,7 @@ CullingSet::CullingSet()
     _mask = ENABLE_ALL_CULLING;
     _pixelSizeVector.set(0,0,0,1);
     _smallFeatureCullingPixelSize=2.0f;
+    _droppedProjectionPlanes=0;
 }
 
 CullingSet::~CullingSet()

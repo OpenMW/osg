@@ -211,7 +211,18 @@ void CullStack::pushModelViewMatrix(RefMatrix* matrix, Transform::ReferenceFrame
 
     _modelviewStack.push_back(matrix);
 
-    pushCullingSet();
+    if (referenceFrame==Transform::RELATIVE_RF && _index_modelviewCullingStack>0)
+    {
+        Polytope::ClippingMask& projectionMask = _projectionCullingStack.back().getFrustum().getCurrentMask();
+        const Polytope::ClippingMask savedMask = projectionMask;
+        projectionMask &= ~getCurrentCullingSet().getInactiveProjectionPlanes();
+        pushCullingSet();
+        projectionMask = savedMask;
+    }
+    else
+    {
+        pushCullingSet();
+    }
 
     osg::Matrix inv;
     inv.invert(*matrix);
