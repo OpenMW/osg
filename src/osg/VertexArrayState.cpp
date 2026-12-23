@@ -457,14 +457,24 @@ struct TexCoordArrayDispatch : public VertexArrayState::ArrayDispatch
 
 struct VertexAttribArrayDispatch : public VertexArrayState::ArrayDispatch
 {
-    VertexAttribArrayDispatch(unsigned int in_unit) : unit(in_unit) {}
+    VertexAttribArrayDispatch(unsigned int in_unit) : unit(in_unit), divisor(0) {}
 
     virtual const char* className() const { return "VertexAttribArrayDispatch"; }
 
     virtual bool isVertexAttribDispatch() const { return true; }
 
+    // Part of the vertex array object like the pointer, so the last value is kept per VertexArrayState too.
+    inline void setDivisor(GLExtensions* ext, unsigned int new_divisor)
+    {
+        if (new_divisor == divisor || !ext->glVertexAttribDivisor) return;
+        ext->glVertexAttribDivisor(static_cast<GLuint>(unit), new_divisor);
+        divisor = new_divisor;
+    }
+
     inline void callVertexAttribPointer(GLExtensions* ext, const osg::Array* new_array, const GLvoid * ptr)
     {
+        setDivisor(ext, new_array->getDivisor());
+
         if (new_array->getPreserveDataType())
         {
             if (new_array->getDataType()==GL_FLOAT)
@@ -501,6 +511,7 @@ struct VertexAttribArrayDispatch : public VertexArrayState::ArrayDispatch
         GLExtensions* ext = state.get<GLExtensions>();
 
         ext->glEnableVertexAttribArray( unit );
+        setDivisor(ext, 0);
         ext->glVertexAttribPointer(static_cast<GLuint>(unit), size, type, normalized, stride, ptr);
     }
 
@@ -520,9 +531,12 @@ struct VertexAttribArrayDispatch : public VertexArrayState::ArrayDispatch
     {
         GLExtensions* ext = state.get<GLExtensions>();
         ext->glDisableVertexAttribArray( unit );
+        // Arrays are only disabled once something is drawn without them, so this isn't repeated between instanced draws
+        setDivisor(ext, 0);
     }
 
     unsigned int unit;
+    unsigned int divisor;
 };
 
 
