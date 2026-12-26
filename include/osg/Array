@@ -141,7 +141,8 @@ class OSG_EXPORT Array : public BufferData
             _dataType(dataType),
             _binding(binding),
             _normalize(false),
-            _preserveDataType(false) {}
+            _preserveDataType(false),
+            _divisor(0) {}
 
        Array(const Array& array,const CopyOp& copyop=CopyOp::SHALLOW_COPY):
             BufferData(array,copyop),
@@ -150,7 +151,8 @@ class OSG_EXPORT Array : public BufferData
             _dataType(array._dataType),
             _binding(array._binding),
             _normalize(array._normalize),
-            _preserveDataType(array._preserveDataType) {}
+            _preserveDataType(array._preserveDataType),
+            _divisor(array._divisor) {}
 
         virtual bool isSameKindAs(const Object* obj) const { return dynamic_cast<const Array*>(obj)!=NULL; }
         virtual const char* libraryName() const { return "osg"; }
@@ -205,6 +207,14 @@ class OSG_EXPORT Array : public BufferData
         /** Get hint to ask that the array data is passed via integer or double, or normal setVertexAttribPointer function.*/
         bool getPreserveDataType() const { return _preserveDataType; }
 
+        /** Set how many instances use the same element of the array when drawing with instancing, 0 for an array that is
+          * indexed by vertex. Only has an effect on vertex attribute arrays, see osg::Geometry::setVertexAttribArray().
+          * Don't also use osg::VertexAttribDivisor for the same vertex attribute.*/
+        void setDivisor(unsigned int divisor) { _divisor = divisor; }
+
+        /** Get how many instances use the same element of the array when drawing with instancing.*/
+        unsigned int getDivisor() const { return _divisor; }
+
 
         /** Frees unused space on this vector - i.e. the difference between size() and max_size() of the underlying vector.*/
         virtual void trim() {}
@@ -228,6 +238,7 @@ class OSG_EXPORT Array : public BufferData
         Binding _binding;
         bool    _normalize;
         bool    _preserveDataType;
+        unsigned int _divisor;
 };
 
 /** convenience function for getting the binding of array via a ptr that may be null.*/
