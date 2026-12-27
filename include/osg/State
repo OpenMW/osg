@@ -779,7 +779,7 @@ class OSG_EXPORT State : public Referenced
         inline void setVertexAttribIPointer(unsigned int unit, const Array* array) { _vas->setVertexAttribArray(*this, unit, array); }
 
         inline void disableVertexAttribPointer( unsigned int index ) { _vas->disableVertexAttribArray(*this, index); }
-        inline void disableVertexAttribPointersAboveAndIncluding( unsigned int index ) { _vas->disableVertexAttribArray(*this, index); }
+        inline void disableVertexAttribPointersAboveAndIncluding( unsigned int index ) { _vas->disableVertexAttribArrayAboveAndIncluding(*this, index); }
 
 
         /** dirty the vertex, normal, color, tex coords, secondary color, fog coord and index arrays.*/
