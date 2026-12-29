@@ -362,23 +362,30 @@ bool isCompressedImageTranslucent(size_t width, size_t height, GLenum format, vo
     return false;
 }
 
-unsigned short interpolateColors21(unsigned short color1, unsigned short color2) {
-    unsigned short result = (((color1 >> 11) * 2 + (color2 >> 11)  + 1) / 3) << 11;
-    result += (((color1 >> 5 & 0x3F) * 2 + (color2 >> 5 & 0x3F)  + 1) / 3) << 5;
-    result += (((color1 & 0x1F) * 2 + (color2 & 0x1F)  + 1) / 3);
-    return result;
+void unpackColor16(unsigned short color16, unsigned char result[3]) {
+    unsigned short colorChannel = color16 >> 11;//red - 5 bits
+    result[0] = colorChannel << 3 | colorChannel >> 2 ;
+    colorChannel = color16 >> 5 & 0x3F;//green - 6 bits
+    result[1] = colorChannel << 2 | colorChannel >> 4;
+    colorChannel = color16 & 0x1F;//blue - 5 bits
+    result[2] = colorChannel << 3 | colorChannel >> 2;
 }
-unsigned short interpolateColors11(unsigned short color1, unsigned short color2) {
-    unsigned short result = (((color1 >> 11)  + (color2 >> 11) ) / 2) << 11;
-    result += (((color1 >> 5 & 0x3F)  + (color2 >> 5 & 0x3F)) / 2) << 5;
-    result += (((color1 & 0x1F)  + (color2 & 0x1F) ) / 2);
-    return result;
+void interpolateColors21(const unsigned char color1[3], const unsigned char color2[3], unsigned char result[3]) {
+    result[0] = (color1[0] * 2 + color2[0]) / 3;
+    result[1] = (color1[1] * 2 + color2[1]) / 3;
+    result[2] = (color1[2] * 2 + color2[2]) / 3;
+}
+void interpolateColors11(const unsigned char color1[3], const unsigned char color2[3], unsigned char result[3]) {
+    result[0] = ((color1[0] + color2[0]) / 2);
+    result[1] = ((color1[1] + color2[1]) / 2);
+    result[2] = ((color1[2] + color2[2]) / 2);
 }
 
 bool CompressedImageGetColor(unsigned char color[4], unsigned int s, unsigned int t, unsigned int r, int width, int height, int depth, GLenum format, unsigned char *imageData)
 {
-    unsigned short color16 = 0;//RGB 5:6:5 format
-
+    unsigned char colorResult[3];
+    unsigned char colorRead0[3];
+    unsigned char colorRead1[3];
 
     unsigned int slab4Count = (depth & ~0x3); //4*floor(d/4)
     unsigned int col = (s >> 2);//(floor(x/4)
@@ -436,25 +443,32 @@ bool CompressedImageGetColor(unsigned char color[4], unsigned int s, unsigned in
         color[3] = 255;
         switch (index) {
         case 0:
-            color16 = texelsBlock->color_0;
+            unpackColor16(texelsBlock->color_0, colorResult);
             break;
         case 1:
-            color16 = texelsBlock->color_1;
+            unpackColor16(texelsBlock->color_1, colorResult);
             break;
         case 2:
+            unpackColor16(texelsBlock->color_0, colorRead0);
+            unpackColor16(texelsBlock->color_1, colorRead1);
             if (texelsBlock->color_0 > texelsBlock->color_1) {
-                color16 = interpolateColors21(texelsBlock->color_0, texelsBlock->color_1);
+                interpolateColors21(colorRead0, colorRead1, colorResult);
             }
             else {
-                color16 = interpolateColors11(texelsBlock->color_0, texelsBlock->color_1);
+                interpolateColors11(colorRead0, colorRead1, colorResult);
             }
             break;
         case 3:
             if (texelsBlock->color_0 > texelsBlock->color_1) {
-                color16 = interpolateColors21(texelsBlock->color_1, texelsBlock->color_0);
+                unpackColor16(texelsBlock->color_1, colorRead1);
+                unpackColor16(texelsBlock->color_0, colorRead0);
+                interpolateColors21(colorRead1, colorRead0, colorResult);
             }
             else {
-                color16 = 0;//black
+                //black
+                colorResult[0] = 0;
+                colorResult[1] = 0;
+                colorResult[2] = 0;
                 if (format == GL_COMPRESSED_RGBA_S3TC_DXT1_EXT) color[3] = 0;//transparent
             }
             break;
@@ -469,16 +483,20 @@ bool CompressedImageGetColor(unsigned char color[4], unsigned int s, unsigned in
         char index = (texelsBlock->texels4x4 >> (2 * sub_s + 8 * sub_t)) & 0x3; //two bit "index value"
         switch (index) {
         case 0:
-            color16 = texelsBlock->color_0;
+            unpackColor16(texelsBlock->color_0, colorResult);
             break;
         case 1:
-            color16 = texelsBlock->color_1;
+            unpackColor16(texelsBlock->color_1, colorResult);
             break;
         case 2:
-            color16 = interpolateColors21(texelsBlock->color_0, texelsBlock->color_1);
+            unpackColor16(texelsBlock->color_0, colorRead0);
+            unpackColor16(texelsBlock->color_1, colorRead1);
+            interpolateColors21(colorRead0, colorRead1, colorResult);
             break;
         case 3:
-            color16 = interpolateColors21(texelsBlock->color_1, texelsBlock->color_0);
+            unpackColor16(texelsBlock->color_1, colorRead1);
+            unpackColor16(texelsBlock->color_0, colorRead0);
+            interpolateColors21(colorRead1, colorRead0, colorResult);
             break;
         }
         break;
@@ -490,16 +508,20 @@ bool CompressedImageGetColor(unsigned char color[4], unsigned int s, unsigned in
         char index = (texelsBlock->texels4x4 >> (2 * sub_s + 8 * sub_t)) & 0x3; //two bit "index value"
         switch (index) {
         case 0:
-            color16 = texelsBlock->color_0;
+            unpackColor16(texelsBlock->color_0, colorResult);
             break;
         case 1:
-            color16 = texelsBlock->color_1;
+            unpackColor16(texelsBlock->color_1, colorResult);
             break;
         case 2:
-            color16 = interpolateColors21(texelsBlock->color_0, texelsBlock->color_1);
+            unpackColor16(texelsBlock->color_0, colorRead0);
+            unpackColor16(texelsBlock->color_1, colorRead1);
+            interpolateColors21(colorRead0, colorRead1, colorResult);
             break;
         case 3:
-            color16 = interpolateColors21(texelsBlock->color_1, texelsBlock->color_0);
+            unpackColor16(texelsBlock->color_1, colorRead1);
+            unpackColor16(texelsBlock->color_0, colorRead0);
+            interpolateColors21(colorRead1, colorRead0, colorResult);
             break;
         }
         char pixel = sub_s + 4 * sub_t;//pixel number in block: 0 - 15
@@ -539,12 +561,9 @@ bool CompressedImageGetColor(unsigned char color[4], unsigned int s, unsigned in
     default:
         return false;
     }
-    unsigned short colorChannel = color16 >> 11;//red - 5 bits
-    color[0] = colorChannel << 3 | colorChannel >> 2 ;
-    colorChannel = color16 >> 5 & 0x3F;//green - 6 bits
-    color[1] = colorChannel << 2 | colorChannel >> 3;
-    colorChannel = color16 & 0x1F;//blue - 5 bits
-    color[2] = colorChannel << 3 | colorChannel >> 2;
+    color[0] = colorResult[0];
+    color[1] = colorResult[1];
+    color[2] = colorResult[2];
     return true;
 }
 void compressedBlockOrientationConversion(const GLenum format, const unsigned char *src_block, unsigned char *dst_block, const osg::Vec3i& srcOrigin, const osg::Vec3i& rowDelta, const osg::Vec3i& columnDelta)
