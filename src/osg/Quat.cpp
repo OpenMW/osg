@@ -135,6 +135,15 @@ void Quat::makeRotate( const Vec3d& from, const Vec3d& to )
     Vec3d targetVector = to;
 
     value_type fromLen2 = from.length2();
+    value_type toLen2 = to.length2();
+
+    // A zero length vector has no direction, so there is nothing to rotate, same as for a zero length axis above.
+    if (fromLen2 == 0.0 || toLen2 == 0.0)
+    {
+        *this = Quat();
+        return;
+    }
+
     value_type fromLen;
     // normalize only when necessary, epsilon test
     if ((fromLen2 < 1.0-1e-7) || (fromLen2 > 1.0+1e-7)) {
@@ -142,7 +151,6 @@ void Quat::makeRotate( const Vec3d& from, const Vec3d& to )
         sourceVector /= fromLen;
     } else fromLen = 1.0;
 
-    value_type toLen2 = to.length2();
     // normalize only when necessary, epsilon test
     if ((toLen2 < 1.0-1e-7) || (toLen2 > 1.0+1e-7)) {
         value_type toLen;
