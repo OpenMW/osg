@@ -83,10 +83,12 @@ bool VerticalFlip(size_t Width, size_t Height, GLenum Format, void * pPixels);
 
 bool isCompressedImageTranslucent(size_t Width, size_t Height, GLenum Format, void * pPixels);
 
-//interpolate RGB565 colors with 2/3 part color1 and 1/3 part color2
-unsigned short interpolateColors21(unsigned short color1, unsigned short color2);
-//interpolate RGB565 colors with equal weights
-unsigned short interpolateColors11(unsigned short color1, unsigned short color2);
+//unpack RGB565 colors into 8-bit channels
+void unpackColor16(unsigned short color16, unsigned char result[3]);
+//interpolate RGB 8-bit channels with 2/3 part color1 and 1/3 part color2
+void interpolateColors21(const unsigned char color1[3], const unsigned char color2[3], unsigned char result[3]);
+//interpolate RGB 8-bit channels with equal weights
+void interpolateColors11(const unsigned char color1[3], const unsigned char color2[3], unsigned char result[3]);
 
 bool CompressedImageGetColor(unsigned char color[4], unsigned int s, unsigned int t, unsigned int r, int width, int height, int depth, GLenum format, unsigned char *imageData);
 
