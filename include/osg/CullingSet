@@ -43,7 +43,8 @@ class OSG_EXPORT CullingSet : public Referenced
             _stateFrustumList(cs._stateFrustumList),
             _occluderList(cs._occluderList),
             _pixelSizeVector(cs._pixelSizeVector),
-            _smallFeatureCullingPixelSize(cs._smallFeatureCullingPixelSize)
+            _smallFeatureCullingPixelSize(cs._smallFeatureCullingPixelSize),
+            _droppedProjectionPlanes(cs._droppedProjectionPlanes)
         {
         }
 
@@ -53,7 +54,8 @@ class OSG_EXPORT CullingSet : public Referenced
             _stateFrustumList(cs._stateFrustumList),
             _occluderList(cs._occluderList),
             _pixelSizeVector(pixelSizeVector),
-            _smallFeatureCullingPixelSize(cs._smallFeatureCullingPixelSize)
+            _smallFeatureCullingPixelSize(cs._smallFeatureCullingPixelSize),
+            _droppedProjectionPlanes(cs._droppedProjectionPlanes)
         {
             _frustum.transformProvidingInverse(matrix);
             for(OccluderList::iterator itr=_occluderList.begin();
@@ -74,6 +76,7 @@ class OSG_EXPORT CullingSet : public Referenced
             _occluderList = cs._occluderList;
             _pixelSizeVector = cs._pixelSizeVector;
             _smallFeatureCullingPixelSize = cs._smallFeatureCullingPixelSize;
+            _droppedProjectionPlanes = cs._droppedProjectionPlanes;
 
             return *this;
         }
@@ -87,6 +90,7 @@ class OSG_EXPORT CullingSet : public Referenced
             _occluderList = cs._occluderList;
             _pixelSizeVector = cs._pixelSizeVector;
             _smallFeatureCullingPixelSize = cs._smallFeatureCullingPixelSize;
+            _droppedProjectionPlanes = cs._droppedProjectionPlanes;
         }
 
         inline void set(const CullingSet& cs,const Matrix& matrix, const Vec4& pixelSizeVector)
@@ -101,6 +105,7 @@ class OSG_EXPORT CullingSet : public Referenced
             //_frustum.transformProvidingInverse(matrix);
 
             _frustum.setAndTransformProvidingInverse(cs._frustum,matrix);
+            _droppedProjectionPlanes = ~cs._frustum.getCurrentMask() & ((1u<<cs._frustum.getPlaneList().size())-1);
 
             for(StateFrustumList::iterator sitr=_stateFrustumList.begin();
                 sitr!=_stateFrustumList.end();
@@ -140,6 +145,20 @@ class OSG_EXPORT CullingSet : public Referenced
                                           SMALL_FEATURE_CULLING|
                                           SHADOW_OCCLUSION_CULLING
         };
+
+        /** Get the planes of the projection's frustum that were left out of this set's frustum, or that its current mask has turned off.*/
+        Polytope::ClippingMask getInactiveProjectionPlanes() const
+        {
+            Polytope::ClippingMask inactive = _droppedProjectionPlanes;
+            Polytope::ClippingMask projectionPlane = 0x1;
+            for(unsigned int i=0; i<_frustum.getPlaneList().size(); ++i)
+            {
+                while (_droppedProjectionPlanes&projectionPlane) projectionPlane <<= 1;
+                if (!(_frustum.getCurrentMask()&(1u<<i))) inactive |= projectionPlane;
+                projectionPlane <<= 1;
+            }
+            return inactive;
+        }
 
         void setCullingMask(Mask mask) { _mask = mask; }
         Mask getCullingMask() const { return _mask; }
@@ -349,6 +368,7 @@ class OSG_EXPORT CullingSet : public Referenced
         OccluderList        _occluderList;
         Vec4                _pixelSizeVector;
         float               _smallFeatureCullingPixelSize;
+        Polytope::ClippingMask _droppedProjectionPlanes;
 
 };
 
