@@ -1394,6 +1394,7 @@ namespace GeometryUtilFunctions
         targetArray->setBinding(sourceArray->getBinding());
         targetArray->setNormalize(sourceArray->getNormalize());
         targetArray->setPreserveDataType(sourceArray->getPreserveDataType());
+        targetArray->setDivisor(sourceArray->getDivisor());
         targetArray->resizeArray(indices->getNumElements());
 
         unsigned int elementSize = sourceArray->getElementSize();
@@ -1420,6 +1421,7 @@ namespace GeometryUtilFunctions
         targetArray->setBinding(osg::Array::BIND_PER_VERTEX);
         targetArray->setNormalize(sourceArray->getNormalize());
         targetArray->setPreserveDataType(sourceArray->getPreserveDataType());
+        targetArray->setDivisor(sourceArray->getDivisor());
         targetArray->resizeArray(numVertices);
         pairs.push_back(ArrayPair(sourceArray, targetArray));
         sourceArray = targetArray;

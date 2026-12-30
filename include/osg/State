@@ -775,6 +775,8 @@ class OSG_EXPORT State : public Referenced
         unsigned int getClientActiveTextureUnit() const;
 
         inline void setVertexAttribPointer(unsigned int unit, const Array* array) { _vas->setVertexAttribArray(*this, unit, array); }
+        /** Set a vertex attribute pointer directly, without an osg::Array. The divisor is how many instances use the same element, 0 for one element per vertex.*/
+        inline void setVertexAttribPointer(unsigned int unit, GLint size, GLenum type, GLsizei stride, const GLvoid *ptr, GLboolean normalized=GL_FALSE, GLuint divisor=0) { _vas->setVertexAttribArray(*this, unit, size, type, stride, ptr, normalized, divisor); }
         inline void setVertexAttribLPointer(unsigned int unit, const Array* array) { _vas->setVertexAttribArray(*this, unit, array); }
         inline void setVertexAttribIPointer(unsigned int unit, const Array* array) { _vas->setVertexAttribArray(*this, unit, array); }
 
