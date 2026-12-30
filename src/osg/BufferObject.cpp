@@ -225,7 +225,7 @@ void GLBufferObject::compileBuffer()
 #ifdef __APPLE__
     // The OpenGL driver of macOS is slow at glBufferSubData(), especially when the buffer is still used for drawing: it
     // flushes all pending commands. Upload small vertex buffers as a whole to a new storage instead.
-    if (_profile._size <= 1024*1024 &&
+    if (_profile._size <= 64*1024 &&
         (_profile._target == GL_ARRAY_BUFFER_ARB || _profile._target == GL_ELEMENT_ARRAY_BUFFER_ARB))
     {
         std::vector<char> data(_profile._size);
