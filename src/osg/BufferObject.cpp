@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <math.h>
 #include <float.h>
+#include <string.h>
 
 #include <osg/BufferObject>
 #include <osg/Notify>
@@ -220,6 +221,33 @@ void GLBufferObject::compileBuffer()
         }
 
     }
+
+#ifdef __APPLE__
+    // The OpenGL driver of macOS is slow at glBufferSubData(), especially when the buffer is still used for drawing: it
+    // flushes all pending commands. Upload small vertex buffers as a whole to a new storage instead.
+    if (_profile._size <= 1024*1024 &&
+        (_profile._target == GL_ARRAY_BUFFER_ARB || _profile._target == GL_ELEMENT_ARRAY_BUFFER_ARB))
+    {
+        std::vector<char> data(_profile._size);
+        for(BufferEntries::iterator itr = _bufferEntries.begin();
+            itr != _bufferEntries.end();
+            ++itr)
+        {
+            BufferEntry& entry = *itr;
+            if (entry.dataSource)
+            {
+                entry.numRead = 0;
+                entry.modifiedCount = entry.dataSource->getModifiedCount();
+                if (entry.dataSize != 0)
+                    memcpy(&data[entry.offset], entry.dataSource->getDataPointer(), entry.dataSize);
+            }
+        }
+
+        _allocatedSize = _profile._size;
+        _extensions->glBufferData(_profile._target, _profile._size, data.empty() ? NULL : &data[0], _profile._usage);
+        return;
+    }
+#endif
 
     if (_allocatedSize != _profile._size)
     {
